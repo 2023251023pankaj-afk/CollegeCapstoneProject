@@ -1,0 +1,204 @@
+{
+ "_comment": "Reviewed name mapping from FindYourCollege college_id to the College_Name used in data/external/cleaned_college_data.csv (Kaggle). Only colleges listed here get real review ratings and fees. 'states' restricts rows when the dataset uses one name for several campuses; 'fee': false keeps the generated fee when the dataset's fee looked wrong. Colleges not listed had no confident match (e.g. IIT Delhi and IIT Kanpur appear only as management departments, and the dataset's AIIMS is AIIMS Jodhpur).",
+ "colleges": {
+  "iit-bombay": {
+   "name": "IIT Bombay"
+  },
+  "iit-madras": {
+   "name": "Indian Institute of Technology Madras"
+  },
+  "nit-trichy": {
+   "name": "NIT Trichy, Tiruchirappalli"
+  },
+  "mnnit-allahabad": {
+   "name": "MNNIT Allahabad"
+  },
+  "mnit-jaipur": {
+   "name": "Malaviya National Institute of Technology"
+  },
+  "vnit-nagpur": {
+   "name": "Visvesvaraya National Institute of Technology"
+  },
+  "svnit-surat": {
+   "name": "Sardar Vallabhbhai National Institute of Technology"
+  },
+  "manit-bhopal": {
+   "name": "Maulana Azad National Institute of Technology"
+  },
+  "iiit-delhi": {
+   "name": "Indraprastha Institute of Information Technology"
+  },
+  "dtu-delhi": {
+   "name": "Delhi Technological University"
+  },
+  "nsut-delhi": {
+   "name": "Netaji Subhas University of Technology"
+  },
+  "jmi-delhi": {
+   "name": "Jamia Millia Islamia University-[JMI], New Delhi"
+  },
+  "vjti-mumbai": {
+   "name": "Veermata Jijabai Technological Institute"
+  },
+  "vit-vellore": {
+   "name": "Vellore Institute of Technology"
+  },
+  "thapar-patiala": {
+   "name": "Thapar Institute of Engineering and Technology"
+  },
+  "mit-manipal": {
+   "name": "Manipal Institute of Technology"
+  },
+  "pes-bengaluru": {
+   "name": "PES University"
+  },
+  "amity-noida": {
+   "name": "Amity University, Noida"
+  },
+  "sharda-greater-noida": {
+   "name": "Sharda University"
+  },
+  "bennett-greater-noida": {
+   "name": "Bennett University, Greater Noida"
+  },
+  "galgotias-greater-noida": {
+   "name": "Galgotias University"
+  },
+  "mamc-delhi": {
+   "name": "Maulana Azad Medical College"
+  },
+  "lhmc-delhi": {
+   "name": "Lady Hardinge Medical College"
+  },
+  "jipmer-puducherry": {
+   "name": "Jawaharlal Institute of Post Graduate Medical Education and Research"
+  },
+  "afmc-pune": {
+   "name": "Armed Forces Medical College"
+  },
+  "cmc-vellore": {
+   "name": "Christian Medical College",
+   "states": [
+    "Tamil nadu"
+   ]
+  },
+  "kgmu-lucknow": {
+   "name": "King George's Medical University"
+  },
+  "gmc-mumbai": {
+   "name": "Grant Medical College and Sir J. J."
+  },
+  "mmc-chennai": {
+   "name": "Madras Medical College",
+   "fee": false,
+   "note": "Dataset lists Rs 2,78,000 for a government MBBS seat, far above every other government medical college in it; likely a course total or another programme."
+  },
+  "omc-hyderabad": {
+   "name": "Osmania Medical College"
+  },
+  "kmc-manipal": {
+   "name": "Kasturba Medical College"
+  },
+  "srcc-delhi": {
+   "name": "Shri Ram College of Commerce"
+  },
+  "lsr-delhi": {
+   "name": "Lady Shri Ram College for Women"
+  },
+  "hindu-college-delhi": {
+   "name": "Hindu College, New Delhi"
+  },
+  "stxaviers-kolkata": {
+   "name": "St. Xavier's College",
+   "states": [
+    "West bengal"
+   ]
+  },
+  "loyola-chennai": {
+   "name": "Loyola College, Chennai"
+  },
+  "hr-college-mumbai": {
+   "name": "HR College of Commerce and Economics, Mumbai"
+  },
+  "symbiosis-sac-pune": {
+   "name": "Symbiosis College of Arts and Commerce, Pune"
+  },
+  "christ-bengaluru": {
+   "name": "Christ University, Bangalore"
+  },
+  "ststephens-delhi": {
+   "name": "St Stephen's College, New Delhi"
+  },
+  "miranda-house-delhi": {
+   "name": "Miranda House, New Delhi"
+  },
+  "presidency-kolkata": {
+   "name": "Presidency University, Kolkata"
+  },
+  "fergusson-pune": {
+   "name": "Fergusson College, Pune"
+  },
+  "mcc-chennai": {
+   "name": "Madras Christian College"
+  },
+  "mount-carmel-bengaluru": {
+   "name": "Mount Carmel College"
+  },
+  "banasthali-rajasthan": {
+   "name": "Banasthali Vidyapith, Jaipur"
+  },
+  "ravenshaw-cuttack": {
+   "name": "Ravenshaw University"
+  },
+  "ipu-delhi": {
+   "name": "Guru Gobind Singh Indraprastha University"
+  },
+  "chandigarh-university": {
+   "name": "Chandigarh University"
+  },
+  "gls-ahmedabad": {
+   "name": "GLS University, Ahmedabad"
+  },
+  "jnu-delhi": {
+   "name": "Jawaharlal Nehru University"
+  },
+  "ashoka-sonipat": {
+   "name": "Ashoka University, Sonepat"
+  },
+  "bhu-varanasi": {
+   "name": "Banaras Hindu University"
+  },
+  "amu-aligarh": {
+   "name": "Aligarh Muslim University",
+   "fee": false,
+   "note": "Dataset Engineering fee (Rs 2,69,445) looks like a course total, not a yearly fee."
+  },
+  "tiss-mumbai": {
+   "name": "Tata Institute of Social Sciences",
+   "states": [
+    "Maharashtra"
+   ]
+  },
+  "mgkvp-varanasi": {
+   "name": "Mahatma Gandhi Kashi Vidyapith"
+  },
+  "amity-lucknow": {
+   "name": "Amity University, Lucknow"
+  },
+  "sage-bhopal": {
+   "name": "SAGE University, Bhopal"
+  },
+  "tmu-moradabad": {
+   "name": "Teerthanker Mahaveer University"
+  },
+  "gargi-delhi": {
+   "name": "Gargi College, New Delhi"
+  },
+  "rie-bhopal": {
+   "name": "Regional Institute of Education",
+   "states": [
+    "Madhya pradesh"
+   ]
+  }
+ }
+}

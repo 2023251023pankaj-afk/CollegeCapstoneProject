@@ -1,0 +1,275 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+
+import { EmptyState, Loading, Notice } from '../components/ui';
+import { colleges as collegesApi } from '../api/endpoints';
+import { colors, formatInr, radius, spacing, typography } from '../theme';
+
+/*
+ * Compare, laid out for a phone.
+ *
+ * Every value is printed next to its college's name and colour dot, so there
+ * is never a column to count across to. A row whose value is the same for all
+ * colleges is shown once, and the best value in each row gets a green tick.
+ */
+
+const SECTIONS = [
+  { key: 'Admission', title: 'Admission', icon: 'school-outline' },
+  { key: 'Cost', title: 'Cost per year', icon: 'wallet-outline' },
+  { key: 'Placements', title: 'Placements', icon: 'briefcase-outline' },
+  { key: 'Campus', title: 'Campus and distance', icon: 'business-outline' },
+  { key: 'Cutoffs', title: 'Last closing ranks', icon: 'trending-down-outline' },
+  { key: 'Other', title: 'Other', icon: 'ellipsis-horizontal' },
+];
+
+// Shown in the summary at the top, so not repeated as a row.
+const HIDDEN_ROWS = new Set(['location']);
+
+// One colour per college, used for its dot in the summary and in every row.
+const COLUMN_COLORS = ['#4F46E5', '#C2410C', '#0F766E', '#BE185D'];
+
+function formatValue(value, format, compact) {
+  if (value === null || value === undefined || value === '') return '--';
+  const n = Number(value);
+  switch (format) {
+    case 'inr':
+      if (compact && n >= 100000) return `Rs ${(n / 100000).toFixed(2)}L`;
+      return formatInr(value);
+    case 'lpa':
+      return `${n.toFixed(1)} LPA`;
+    case 'percent':
+      return `${Math.round(n)}%`;
+    case 'rating':
+      return `${n.toFixed(1)} / 5`;
+    case 'km':
+      if (n < 1) return '< 1 km';
+      return n < 10 ? `${n.toFixed(1)} km` : `${Math.round(n)} km`;
+    case 'rank':
+      return formatInr(value).replace('Rs ', '');
+    default:
+      return String(value);
+  }
+}
+
+/** Server rows carry bestIndexes; fall back for an older API. */
+function winnersOf(row) {
+  if (Array.isArray(row.bestIndexes)) return row.bestIndexes;
+  return row.bestIndex === null || row.bestIndex === undefined ? [] : [row.bestIndex];
+}
+
+export default function CompareScreen({ route }) {
+  const { programIds = [] } = route.params || {};
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    collegesApi
+      .compare(programIds)
+      .then((response) => active && setData(response))
+      .catch((err) => active && setError(err.message))
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [programIds]);
+
+  const prepared = useMemo(() => {
+    if (!data) return null;
+    const rows = (data.rows || []).filter(
+      (row) => !HIDDEN_ROWS.has(row.key) && row.values.some((v) => v !== null && v !== undefined && v !== '')
+    );
+    const scored = rows.filter((row) => row.betterWhen);
+    const wins = (data.columns || []).map((_, index) =>
+      scored.filter((row) => winnersOf(row).includes(index)).length
+    );
+    const sections = SECTIONS.map((section) => ({
+      ...section,
+      rows: rows.filter((row) => (row.group || 'Other') === section.key),
+    })).filter((section) => section.rows.length);
+    return { rows, wins, scoredCount: scored.length, sections };
+  }, [data]);
+
+  if (loading) return <Loading label="Building the comparison..." />;
+  if (error || !data || !prepared) {
+    return <EmptyState title="Could not compare these" message={error || 'No data returned.'} />;
+  }
+
+  const { columns, missing, cutoffYear, quotaNote } = data;
+  const { wins, scoredCount, sections } = prepared;
+  const topWins = Math.max(...wins);
+  const leaders = wins.filter((w) => w === topWins).length;
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <Text style={styles.title}>Side by side</Text>
+      <Text style={styles.subtitle}>
+        Each row lists every college by name. A green tick marks the best one. Closing ranks are from {cutoffYear || 'the latest year'}.
+      </Text>
+      {missing?.length ? (
+        <Notice tone="warning">
+          {`${missing.length} selected course${missing.length === 1 ? '' : 's'} could not be found and ${missing.length === 1 ? 'was' : 'were'} left out.`}
+        </Notice>
+      ) : null}
+
+      {/* Summary: one line per college, with its colour and how often it wins. */}
+      <View style={styles.summary}>
+        {columns.map((column, index) => {
+          const leading = wins[index] === topWins && topWins > 0 && leaders === 1;
+          return (
+            <View
+              key={column.programId}
+              style={[styles.summaryRow, index < columns.length - 1 && styles.summaryDivider]}
+            >
+              <View style={[styles.dot, { backgroundColor: COLUMN_COLORS[index % COLUMN_COLORS.length] }]} />
+              <View style={styles.summaryText}>
+                <Text style={styles.summaryName} numberOfLines={1}>{column.shortName}</Text>
+                <Text style={styles.summaryMeta} numberOfLines={1}>
+                  {column.branchCode} · {column.city}
+                </Text>
+              </View>
+              <View style={[styles.winPill, leading && styles.winPillLead]}>
+                {leading ? <Ionicons name="trophy" size={11} color={colors.white} /> : null}
+                <Text style={[styles.winText, leading && styles.winTextLead]}>
+                  {`best in ${wins[index]} of ${scoredCount}`}
+                </Text>
+              </View>
+            </View>
+          );
+        })}
+      </View>
+
+      {sections.map((section) => (
+        <View key={section.key} style={styles.section}>
+          <View style={styles.sectionHead}>
+            <Ionicons name={section.icon} size={15} color={colors.primary} />
+            <Text style={styles.sectionTitle}>{section.title}</Text>
+          </View>
+
+          <View style={styles.sectionCard}>
+            {section.rows.map((row, rowIndex) => {
+              const winners = winnersOf(row);
+              const shown = row.values.map((v) => formatValue(v, row.format, false));
+              const allSame = shown.every((v) => v === shown[0]);
+              return (
+                <View
+                  key={row.key}
+                  style={[styles.row, rowIndex < section.rows.length - 1 && styles.rowDivider]}
+                >
+                  <View style={styles.rowLabelLine}>
+                    <Text style={styles.rowLabel}>{row.label}</Text>
+                    {row.betterWhen && !allSame ? (
+                      <Text style={styles.rowHint}>
+                        {row.betterWhen === 'lower' ? 'lower is better' : 'higher is better'}
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  {allSame ? (
+                    // The same for every college: say it once instead of three times.
+                    <View style={styles.sameLine}>
+                      <Text style={styles.sameValue}>{shown[0]}</Text>
+                      <Text style={styles.sameNote}>same for all</Text>
+                    </View>
+                  ) : (
+                    row.values.map((value, index) => {
+                      const best = winners.includes(index);
+                      return (
+                        <View
+                          key={`${row.key}-${columns[index]?.programId || index}`}
+                          style={[styles.valueLine, best && styles.valueLineBest]}
+                        >
+                          <View style={[styles.dot, { backgroundColor: COLUMN_COLORS[index % COLUMN_COLORS.length] }]} />
+                          <Text style={[styles.valueName, best && styles.valueNameBest]} numberOfLines={1}>
+                            {columns[index]?.shortName}
+                          </Text>
+                          <Text style={[styles.value, best && styles.valueBest]}>{shown[index]}</Text>
+                          <View style={styles.tickSlot}>
+                            {best ? <Ionicons name="checkmark-circle" size={16} color={colors.success} /> : null}
+                          </View>
+                        </View>
+                      );
+                    })
+                  )}
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      ))}
+
+      <Text style={styles.footnote}>{quotaNote}</Text>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background },
+  content: { padding: spacing.lg, paddingBottom: spacing.xxl },
+
+  title: { ...typography.title },
+  subtitle: { ...typography.bodyMuted, marginTop: spacing.xs, marginBottom: spacing.lg, lineHeight: 21 },
+
+  summary: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.md,
+  },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.md },
+  summaryDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
+  summaryText: { flex: 1, minWidth: 0, marginLeft: spacing.sm, marginRight: spacing.sm },
+  summaryName: { fontSize: 15, fontWeight: '800', color: colors.text },
+  summaryMeta: { ...typography.caption, marginTop: 1 },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  winPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 9, paddingVertical: 4,
+    borderRadius: radius.pill, backgroundColor: colors.surfaceMuted,
+  },
+  winPillLead: { backgroundColor: colors.success },
+  winText: { fontSize: 11, fontWeight: '700', color: colors.textMuted },
+  winTextLead: { color: colors.white },
+
+  section: { marginTop: spacing.xl },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.sm },
+  sectionTitle: { ...typography.label, color: colors.text },
+  sectionCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.md,
+  },
+
+  row: { paddingVertical: spacing.md },
+  rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
+  rowLabelLine: {
+    flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 6,
+  },
+  rowLabel: { fontSize: 13.5, fontWeight: '700', color: colors.text },
+  rowHint: { fontSize: 11, color: colors.textLight },
+
+  valueLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 7,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.sm,
+  },
+  valueLineBest: { backgroundColor: colors.successBg },
+  valueName: { flex: 1, minWidth: 0, marginLeft: spacing.sm, fontSize: 14, color: colors.textMuted },
+  valueNameBest: { color: colors.text, fontWeight: '600' },
+  value: { fontSize: 14.5, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] },
+  valueBest: { color: colors.success, fontWeight: '800' },
+  tickSlot: { width: 22, alignItems: 'flex-end' },
+
+  sameLine: { flexDirection: 'row', alignItems: 'baseline', paddingHorizontal: spacing.sm, paddingVertical: 4 },
+  sameValue: { fontSize: 14.5, fontWeight: '700', color: colors.text },
+  sameNote: { ...typography.caption, marginLeft: spacing.sm },
+
+  footnote: { ...typography.caption, marginTop: spacing.lg, lineHeight: 18 },
+});

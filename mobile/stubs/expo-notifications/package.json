@@ -1,0 +1,6 @@
+{
+  "name": "expo-notifications",
+  "version": "0.0.0-stub",
+  "main": "index.js",
+  "description": "Stand-in used because the real package could not be installed. See ../README.md."
+}

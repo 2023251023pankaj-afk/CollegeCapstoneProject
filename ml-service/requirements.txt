@@ -1,0 +1,15 @@
+# FindYourCollege - recommendation microservice
+#
+# Install with:  pip install -r requirements.txt
+# (a virtual environment is recommended: python3 -m venv .venv)
+
+flask>=3.0,<4.0
+scikit-learn>=1.4
+numpy>=1.26
+pandas>=2.2
+pydantic>=2.6,<3.0
+requests>=2.31
+
+# Testing. The test suite is written with unittest so it also runs via
+# `python3 -m unittest discover -s tests`, with or without pytest installed.
+pytest>=8.0

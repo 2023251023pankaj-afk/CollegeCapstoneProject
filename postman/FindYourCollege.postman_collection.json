@@ -1,0 +1,448 @@
+{
+  "info": {
+    "name": "FindYourCollege API",
+    "description": "Every endpoint of the FindYourCollege REST API, in the order you would use them.\n\nSetup:\n1. Start MongoDB, the ML service (port 8000) and the API (port 4000).\n2. Run `Health` to confirm all three are up.\n3. Run `Register` (or `Login`) - the token is saved to the collection variable automatically, so every later request is authenticated.\n4. Run `Update profile` before `Get recommendations`, or the student has no rank to match on.\n\nCollection variables: `baseUrl`, `token`, `programId`, `collegeId`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4000/api" },
+    { "key": "token", "value": "" },
+    { "key": "email", "value": "student@example.com" },
+    { "key": "password", "value": "Passw0rd123" },
+    { "key": "programId", "value": "nit-trichy--cse" },
+    { "key": "collegeId", "value": "nit-trichy" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "System",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/health", "host": ["{{baseUrl}}"], "path": ["health"] },
+            "description": "Reports the API, the MongoDB connection and the recommendation service. Start here when something is not working."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('API is up', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('database is connected', () => pm.expect(body.database).to.eql('connected'));",
+                  "pm.test('recommendation service is reachable', () => pm.expect(body.mlService.status).to.eql('ok'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Pankaj Kumar\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/register", "host": ["{{baseUrl}}"], "path": ["auth", "register"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('token', body.token);",
+                  "  pm.test('token saved', () => pm.expect(body.token).to.be.a('string'));",
+                  "} else if (pm.response.code === 409) {",
+                  "  console.log('Account already exists - run Login instead.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('signed in', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login with a wrong password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"definitely-wrong\"\n}" },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] },
+            "description": "Should return 401 with the same message as an unknown email - the API does not reveal which accounts exist."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('rejected', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Current user",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Profile",
+      "item": [
+        {
+          "name": "Get profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/profile", "host": ["{{baseUrl}}"], "path": ["profile"] }
+          }
+        },
+        {
+          "name": "Update profile (full onboarding)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"profile\": {\n    \"marks10\": 88,\n    \"marks12\": 91,\n    \"exams\": { \"JEE_MAIN\": { \"rank\": 25000, \"percentile\": 96.4 } },\n    \"category\": \"OBC\",\n    \"gender\": \"F\",\n    \"domicileState\": \"Uttar Pradesh\",\n    \"home\": { \"city\": \"Greater Noida\", \"lat\": 28.4744, \"lon\": 77.4820 }\n  },\n  \"preferences\": {\n    \"streams\": [\"Engineering\"],\n    \"branches\": [\"CSE\", \"IT\", \"ECE\"],\n    \"maxAnnualFeeInr\": 250000,\n    \"maxDistanceKm\": 1500,\n    \"hostelRequired\": true\n  },\n  \"weights\": {\n    \"cutoffSafety\": 4,\n    \"distance\": 4,\n    \"fees\": 4,\n    \"placement\": 5,\n    \"environment\": 3,\n    \"reputation\": 3\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/profile", "host": ["{{baseUrl}}"], "path": ["profile"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('saved', () => pm.response.to.have.status(200));",
+                  "pm.test('onboarding is now complete', () => pm.expect(pm.response.json().onboardingComplete).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update one slider only (partial save)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"weights\": { \"distance\": 5 }\n}" },
+            "url": { "raw": "{{baseUrl}}/profile", "host": ["{{baseUrl}}"], "path": ["profile"] },
+            "description": "Only the keys sent are changed - the rest of the profile is untouched."
+          }
+        },
+        {
+          "name": "Update with invalid marks (should fail)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"profile\": { \"marks12\": 150 }\n}" },
+            "url": { "raw": "{{baseUrl}}/profile", "host": ["{{baseUrl}}"], "path": ["profile"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('rejected as 422', () => pm.response.to.have.status(422));"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Recommendations",
+      "item": [
+        {
+          "name": "Get recommendations",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"k\": 10,\n  \"includeReach\": true,\n  \"maxPerCollege\": 2\n}" },
+            "url": { "raw": "{{baseUrl}}/recommend", "host": ["{{baseUrl}}"], "path": ["recommend"] },
+            "description": "Uses the saved profile. The body can override k, includeReach, maxPerCollege, and even the weights for this one request."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ok', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('returns results', () => pm.expect(body.results.length).to.be.above(0));",
+                  "pm.test('scores descend', () => {",
+                  "  const scores = body.results.map(r => r.matchScore);",
+                  "  pm.expect(scores).to.eql([...scores].sort((a, b) => b - a));",
+                  "});",
+                  "pm.test('every result explains itself', () => body.results.forEach(r => pm.expect(r.why.length).to.be.above(0)));",
+                  "if (body.results.length) {",
+                  "  pm.collectionVariables.set('programId', body.results[0].programId);",
+                  "  pm.collectionVariables.set('collegeId', body.results[0].collegeId);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get recommendations (distance is everything)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"k\": 10,\n  \"weights\": {\n    \"cutoff_safety\": 0,\n    \"distance\": 5,\n    \"fees\": 0,\n    \"placement\": 0,\n    \"environment\": 0,\n    \"reputation\": 0\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/recommend", "host": ["{{baseUrl}}"], "path": ["recommend"] },
+            "description": "Overrides the sliders for this request only. Compare the distances with the previous call - this is the clearest demonstration that the weights really drive the ranking. Note the override uses the ML service's snake_case names."
+          }
+        },
+        {
+          "name": "Similar programmes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/recommend/similar/{{programId}}?k=6",
+              "host": ["{{baseUrl}}"],
+              "path": ["recommend", "similar", "{{programId}}"],
+              "query": [{ "key": "k", "value": "6" }]
+            },
+            "description": "The second use of KNN: nearest neighbours in a student-independent feature space."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Colleges",
+      "item": [
+        {
+          "name": "Browse",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/colleges?page=1&limit=10&sort=rank",
+              "host": ["{{baseUrl}}"],
+              "path": ["colleges"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" },
+                { "key": "sort", "value": "rank" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Search and filter",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/colleges?search=delhi&type=Government&branch=CSE&maxFee=300000",
+              "host": ["{{baseUrl}}"],
+              "path": ["colleges"],
+              "query": [
+                { "key": "search", "value": "delhi" },
+                { "key": "type", "value": "Government" },
+                { "key": "branch", "value": "CSE" },
+                { "key": "maxFee", "value": "300000" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Filter vocabulary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/colleges/filters", "host": ["{{baseUrl}}"], "path": ["colleges", "filters"] }
+          }
+        },
+        {
+          "name": "College detail",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/colleges/{{collegeId}}", "host": ["{{baseUrl}}"], "path": ["colleges", "{{collegeId}}"] }
+          }
+        },
+        {
+          "name": "Compare",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"programIds\": [\"nit-trichy--cse\", \"mnnit-allahabad--cse\", \"sharda-greater-noida--cse\"]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/colleges/compare", "host": ["{{baseUrl}}"], "path": ["colleges", "compare"] },
+            "description": "Between 2 and 4 programmes. Each row knows whether higher or lower is better and which column wins."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('ok', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('has rows and columns', () => {",
+                  "  pm.expect(body.columns.length).to.be.above(1);",
+                  "  pm.expect(body.rows.length).to.be.above(5);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Shortlist",
+      "item": [
+        {
+          "name": "Save a programme",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"programId\": \"{{programId}}\",\n  \"note\": \"First choice for JoSAA round 1\"\n}" },
+            "url": { "raw": "{{baseUrl}}/bookmarks", "host": ["{{baseUrl}}"], "path": ["bookmarks"] }
+          }
+        },
+        {
+          "name": "List shortlist",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/bookmarks", "host": ["{{baseUrl}}"], "path": ["bookmarks"] }
+          }
+        },
+        {
+          "name": "Remove from shortlist",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/bookmarks/{{programId}}", "host": ["{{baseUrl}}"], "path": ["bookmarks", "{{programId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Counselling",
+      "item": [
+        {
+          "name": "All dates",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/reminders", "host": ["{{baseUrl}}"], "path": ["reminders"] }
+          }
+        },
+        {
+          "name": "Upcoming JEE Main dates",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reminders?exam=JEE_MAIN&upcoming=true",
+              "host": ["{{baseUrl}}"],
+              "path": ["reminders"],
+              "query": [
+                { "key": "exam", "value": "JEE_MAIN" },
+                { "key": "upcoming", "value": "true" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth failures",
+      "item": [
+        {
+          "name": "Recommend without a token",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{ \"k\": 5 }" },
+            "url": { "raw": "{{baseUrl}}/recommend", "host": ["{{baseUrl}}"], "path": ["recommend"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('401 without a token', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown route",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/does-not-exist", "host": ["{{baseUrl}}"], "path": ["does-not-exist"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('404', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

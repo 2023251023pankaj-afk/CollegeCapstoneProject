@@ -1,0 +1,119 @@
+[
+ {
+  "event_id": "josaa-registration",
+  "title": "JoSAA registration and choice filling opens",
+  "authority": "JoSAA",
+  "exam": "JEE_MAIN",
+  "date": "2026-06-03",
+  "is_placeholder": true,
+  "note": "Illustrative date - confirm against the official schedule."
+ },
+ {
+  "event_id": "josaa-r1",
+  "title": "JoSAA Round 1 seat allotment",
+  "authority": "JoSAA",
+  "exam": "JEE_MAIN",
+  "date": "2026-06-14",
+  "is_placeholder": true,
+  "note": "Illustrative date - confirm against the official schedule."
+ },
+ {
+  "event_id": "josaa-r2",
+  "title": "JoSAA Round 2 seat allotment",
+  "authority": "JoSAA",
+  "exam": "JEE_MAIN",
+  "date": "2026-06-23",
+  "is_placeholder": true,
+  "note": "Illustrative date - confirm against the official schedule."
+ },
+ {
+  "event_id": "josaa-r3",
+  "title": "JoSAA Round 3 seat allotment",
+  "authority": "JoSAA",
+  "exam": "JEE_MAIN",
+  "date": "2026-07-01",
+  "is_placeholder": true,
+  "note": "Illustrative date - confirm against the official schedule."
+ },
+ {
+  "event_id": "josaa-r4",
+  "title": "JoSAA Round 4 seat allotment",
+  "authority": "JoSAA",
+  "exam": "JEE_MAIN",
+  "date": "2026-07-09",
+  "is_placeholder": true,
+  "note": "Illustrative date - confirm against the official schedule."
+ },
+ {
+  "event_id": "josaa-r5",
+  "title": "JoSAA Round 5 seat allotment",
+  "authority": "JoSAA",
+  "exam": "JEE_MAIN",
+  "date": "2026-07-17",
+  "is_placeholder": true,
+  "note": "Illustrative date - confirm against the official schedule."
+ },
+ {
+  "event_id": "csab-special-1",
+  "title": "CSAB Special Round 1",
+  "authority": "CSAB",
+  "exam": "JEE_MAIN",
+  "date": "2026-07-28",
+  "is_placeholder": true,
+  "note": "Illustrative date - confirm against the official schedule."
+ },
+ {
+  "event_id": "mcc-r1-registration",
+  "title": "MCC NEET UG Round 1 registration",
+  "authority": "MCC",
+  "exam": "NEET_UG",
+  "date": "2026-07-13",
+  "is_placeholder": true,
+  "note": "Illustrative date - confirm against the official schedule."
+ },
+ {
+  "event_id": "mcc-r1-allotment",
+  "title": "MCC NEET UG Round 1 result",
+  "authority": "MCC",
+  "exam": "NEET_UG",
+  "date": "2026-07-25",
+  "is_placeholder": true,
+  "note": "Illustrative date - confirm against the official schedule."
+ },
+ {
+  "event_id": "mcc-r2-allotment",
+  "title": "MCC NEET UG Round 2 result",
+  "authority": "MCC",
+  "exam": "NEET_UG",
+  "date": "2026-08-16",
+  "is_placeholder": true,
+  "note": "Illustrative date - confirm against the official schedule."
+ },
+ {
+  "event_id": "mcc-mopup",
+  "title": "MCC NEET UG mop-up round",
+  "authority": "MCC",
+  "exam": "NEET_UG",
+  "date": "2026-09-07",
+  "is_placeholder": true,
+  "note": "Illustrative date - confirm against the official schedule."
+ },
+ {
+  "event_id": "state-cet-r1",
+  "title": "State CET Round 1 allotment",
+  "authority": "State CET",
+  "exam": "STATE_CET",
+  "date": "2026-07-19",
+  "is_placeholder": true,
+  "note": "Illustrative date - confirm against the official schedule."
+ },
+ {
+  "event_id": "state-cet-r2",
+  "title": "State CET Round 2 allotment",
+  "authority": "State CET",
+  "exam": "STATE_CET",
+  "date": "2026-08-05",
+  "is_placeholder": true,
+  "note": "Illustrative date - confirm against the official schedule."
+ }
+]
