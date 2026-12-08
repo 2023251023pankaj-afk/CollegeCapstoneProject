@@ -104,51 +104,122 @@ tested, profiled and redeployed on its own. The API owns everything personal.
 
 ---
 
-## Getting it running
+## Running it on another device
 
-You need Python 3.9+, Node 18+, and MongoDB (local `mongod`, or a free MongoDB
-Atlas cluster).
+Everything needed to run the app is in this repository. A few things are
+deliberately **not** committed; each one is rebuilt or recreated on the new
+machine:
 
-**1. Build the dataset**
+| Not in the repo | Why | What to do |
+| --- | --- | --- |
+| `node_modules/` | large, machine-specific | `npm install` in `server/` and `mobile/` |
+| `ml-service/.venv/`, `__pycache__/` | machine-specific | `pip install -r requirements.txt` (below) |
+| `server/.env` | holds secrets | copy `server/.env.example` to `server/.env` and fill it in |
+| `data/external/cleaned_college_data.csv` | third-party Kaggle data | not needed to run; only to regenerate the dataset |
+| `*.log` | runtime output | created automatically |
+
+The dataset both services read, `data/colleges.sample.json`, **is** in the
+repo, so there is no data step. Do not run `data/generate_dataset.py` unless
+you have downloaded the Kaggle CSV into `data/external/`: without it the
+script rebuilds the file without the student-review ratings.
+
+### 1. Install the prerequisites
+
+- **Git**
+- **Python 3.9+** (`python3 --version`)
+- **Node.js 18+** (`node --version`)
+- **MongoDB**: either a local install (`mongod`), or a free
+  [MongoDB Atlas](https://www.mongodb.com/atlas) cluster
+- **Expo Go** on your phone (Android or iOS), or an Android emulator / iOS
+  simulator. The app uses Expo SDK 54, so install the current Expo Go.
+
+### 2. Get the code
 
 ```bash
-cd data
-python3 generate_dataset.py
+git clone https://github.com/2023251023pankaj-afk/CollegeCapstoneProject.git
+cd CollegeCapstoneProject
 ```
 
-**2. Start the recommendation service**
+### 3. Start the recommendation service (terminal 1)
+
+macOS / Linux:
 
 ```bash
 cd ml-service
-python3 -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 python3 -m app.main                       # http://localhost:8000
 ```
 
-**3. Start the API**
+Windows (PowerShell):
+
+```powershell
+cd ml-service
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+py -m app.main                            # http://localhost:8000
+```
+
+On macOS / Linux, once the virtual environment exists, `./start-ml.sh` from the
+repository root starts the service in the background instead
+(`./start-ml.sh status`, `./start-ml.sh stop`).
+
+### 4. Configure and start the API (terminal 2)
 
 ```bash
 cd server
 npm install
-cp .env.example .env                      # set MONGODB_URI and JWT_SECRET
-npm run seed                              # load the dataset into MongoDB
+cp .env.example .env                      # Windows: copy .env.example .env
+```
+
+Edit `server/.env`:
+
+- `MONGODB_URI`: leave the default for a local MongoDB, or paste your Atlas
+  connection string (`mongodb+srv://<user>:<password>@<cluster>/findyourcollege`)
+- `JWT_SECRET`: any long random string, e.g. the output of `openssl rand -hex 32`
+
+Then load the data and start the server:
+
+```bash
+npm run seed                              # first time only: loads the colleges into MongoDB
 npm run dev                               # http://localhost:4000
 ```
 
-Check `http://localhost:4000/api/health` - it reports the database and the ML
-service, so it is the fastest way to find what is not up.
+Open `http://localhost:4000/api/health` in a browser. It reports the database
+and the recommendation service, so it is the quickest way to see what is not up.
 
-**4. Start the app**
+### 5. Start the mobile app (terminal 3)
 
 ```bash
 cd mobile
 npm install
-npx expo install --fix
+npx expo install --fix                    # aligns package versions with the Expo SDK
 npx expo start
 ```
 
-Press `a` for Android or `i` for iOS. On a physical phone, open **Server
-settings** on the sign-in screen and enter your computer's LAN address.
+- **Android emulator**: press `a`
+- **iOS simulator** (macOS only): press `i`
+- **Real phone**: scan the QR code with Expo Go. The phone and the computer
+  must be on the **same Wi-Fi network**. On the sign-in screen, open
+  **Server settings** and enter `http://<your-computer's-IP>:4000/api`, because
+  `localhost` on a phone means the phone itself.
+  Find the IP with `ipconfig getifaddr en0` (macOS), `hostname -I` (Linux) or
+  `ipconfig` (Windows).
+
+Optional: "use my current location" and counselling reminders ship as
+stand-ins (`mobile/stubs/`). To enable them, run
+`npx expo install expo-location expo-notifications` in `mobile/`.
+
+### Troubleshooting
+
+| Symptom | Likely cause |
+| --- | --- |
+| "Cannot reach the recommendation service" | terminal 1 is not running, or the virtual environment is not activated |
+| `/api/health` shows the database as down | `mongod` is not running, or `MONGODB_URI` in `server/.env` is wrong (Atlas: allow your IP under Network Access) |
+| The app on a phone cannot sign in or load anything | Server settings still says `localhost`, the phone is on a different network, or a firewall is blocking port 4000 |
+| No colleges appear | `npm run seed` was not run against this database |
 
 Each part has its own README with more detail: [`ml-service/`](ml-service/README.md),
 [`server/`](server/README.md), [`mobile/`](mobile/README.md).
