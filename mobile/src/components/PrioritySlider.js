@@ -1,9 +1,10 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 
-import { colors, radius, shadow, spacing, typography } from '../theme';
+import { colors, radius, shadow, spacing, typography, fonts } from '../theme';
 
-const LEVELS = ["doesn't matter", 'slightly', 'somewhat', 'quite a lot', 'a lot', 'most of all'];
+const LEVELS = ["Doesn't matter", 'Slightly', 'Somewhat', 'Quite a lot', 'A lot', 'Most of all'];
 const STEPS = [0, 1, 2, 3, 4, 5];
 
 /**
@@ -68,21 +69,19 @@ const styles = StyleSheet.create({
   container: { marginBottom: spacing.xl + spacing.xs },
   header: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: spacing.lg },
   headerText: { flex: 1, paddingRight: spacing.md },
-  label: { fontSize: 15.5, fontWeight: '700', color: colors.text, letterSpacing: -0.2 },
+  label: { fontSize: 16, fontFamily: fonts.semibold, color: colors.text },
   hint: { ...typography.caption, marginTop: 2 },
 
   levelPill: {
     backgroundColor: colors.primaryLight,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.md,
-    paddingVertical: 5,
+    paddingVertical: 4,
   },
   levelPillMuted: { backgroundColor: colors.surfaceMuted },
   level: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
+    fontSize: 12.5,
+    fontFamily: fonts.semibold,
     color: colors.primary,
   },
   levelMuted: { color: colors.textLight },

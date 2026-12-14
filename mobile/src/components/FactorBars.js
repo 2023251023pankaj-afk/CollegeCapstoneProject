@@ -1,8 +1,9 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 
 import { FACTORS } from '../config';
-import { colors, radius, spacing, typography } from '../theme';
+import { colors, radius, spacing, typography, fonts } from '../theme';
 
 /**
  * The six-factor breakdown behind a match score.
@@ -59,7 +60,7 @@ const styles = StyleSheet.create({
   container: { marginTop: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm },
   label: { ...typography.caption, width: 118, color: colors.textMuted },
-  labelCompact: { width: 100, fontSize: 11 },
+  labelCompact: { width: 100, fontSize: 12 },
   track: {
     flex: 1,
     height: 8,
@@ -73,7 +74,7 @@ const styles = StyleSheet.create({
     width: 26,
     textAlign: 'right',
     color: colors.text,
-    fontWeight: '700',
+    fontFamily: fonts.semibold,
     fontVariant: ['tabular-nums'],
   },
   weight: {

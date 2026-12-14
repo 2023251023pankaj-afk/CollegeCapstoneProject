@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/Typography';
 
 import OnboardingHeader from '../../components/OnboardingHeader';
 import { Button, Chip, ChipRow, Field, FormSection, Notice } from '../../components/ui';

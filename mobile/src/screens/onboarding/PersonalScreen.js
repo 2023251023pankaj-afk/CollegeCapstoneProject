@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/Typography';
 
 import OnboardingHeader from '../../components/OnboardingHeader';
 import { Button, Chip, ChipRow, FormSection, Notice, Select } from '../../components/ui';

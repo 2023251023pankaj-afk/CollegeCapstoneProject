@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
+import { Text } from '../components/Typography';
 
 import { Button, Field, Notice } from '../components/ui';
 import { colors, spacing, typography } from '../theme';
@@ -51,7 +52,7 @@ export default function SignupScreen({ navigation }) {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>Create your account</Text>
         <Text style={styles.subtitle}>
-          Next you will add your marks, rank and preferences - it takes about two minutes.
+          Next come your marks, rank and preferences, about two minutes in all.
         </Text>
 
         {error ? <Notice tone="danger">{error}</Notice> : null}

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Typography';
 
 import AdmissionHeadroom from '../components/AdmissionHeadroom';
 import FactorBars from '../components/FactorBars';
@@ -8,6 +9,7 @@ import { Badge, Button, Card, EmptyState, KeyValue, Loading, Notice, SectionHead
 import { colleges as collegesApi, recommendations } from '../api/endpoints';
 import {
   colors,
+  fonts,
   formatInr,
   formatKm,
   formatLpa,
@@ -374,9 +376,9 @@ const styles = StyleSheet.create({
 
   header: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: spacing.md },
   headerText: { flex: 1, paddingRight: spacing.md },
-  name: { fontSize: 21, fontWeight: '800', letterSpacing: -0.6, lineHeight: 26, color: colors.text },
+  name: { fontSize: 20, fontFamily: fonts.display, lineHeight: 26, color: colors.text },
   place: { ...typography.caption, marginTop: spacing.xs },
-  branch: { fontSize: 15, fontWeight: '600', color: colors.primary, marginTop: spacing.xs },
+  branch: { fontSize: 16, lineHeight: 22, fontFamily: fonts.medium, color: colors.text, marginTop: spacing.xs },
 
   headroom: { marginTop: 0, marginBottom: spacing.lg },
 
@@ -386,7 +388,7 @@ const styles = StyleSheet.create({
   tradeoffText: { fontSize: 13, color: colors.warning, lineHeight: 19, marginTop: spacing.xs },
 
   cutoffRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm },
-  cutoffYear: { ...typography.caption, width: 42, fontWeight: '700', color: colors.text },
+  cutoffYear: { ...typography.caption, width: 42, fontFamily: fonts.semibold, color: colors.text },
   cutoffTrack: {
     flex: 1,
     height: 10,
@@ -395,8 +397,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   cutoffFill: { height: 10, backgroundColor: colors.primary, borderRadius: radius.pill },
-  cutoffValue: { ...typography.caption, width: 72, textAlign: 'right', color: colors.text, fontWeight: '700' },
-  cutoffNote: { fontSize: 11.5, color: colors.textMuted, marginTop: spacing.xs },
+  cutoffValue: { ...typography.caption, width: 72, textAlign: 'right', color: colors.text, fontFamily: fonts.semibold },
+  cutoffNote: { fontSize: 12, color: colors.textMuted, marginTop: spacing.xs },
 
   recruiters: { ...typography.caption, marginTop: spacing.sm, lineHeight: 18 },
 
@@ -411,7 +413,7 @@ const styles = StyleSheet.create({
   },
   envFill: { height: 8, backgroundColor: colors.primary, borderRadius: radius.pill },
   envFillSoft: { backgroundColor: colors.primaryBorder },
-  envValue: { ...typography.caption, width: 30, textAlign: 'right', fontWeight: '700', color: colors.text },
+  envValue: { ...typography.caption, width: 30, textAlign: 'right', fontFamily: fonts.semibold, color: colors.text },
 
   mapWrap: {
     height: 180,
@@ -426,6 +428,6 @@ const styles = StyleSheet.create({
 
   similarCard: { marginBottom: spacing.sm, paddingVertical: spacing.md },
   similarRow: { flexDirection: 'row', alignItems: 'center' },
-  similarName: { fontSize: 15, fontWeight: '600', color: colors.text },
+  similarName: { fontSize: 16, fontFamily: fonts.semibold, color: colors.text },
   similarMeta: { ...typography.caption, marginTop: 2 },
 });

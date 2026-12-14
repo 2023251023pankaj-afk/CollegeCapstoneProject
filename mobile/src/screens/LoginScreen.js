@@ -6,15 +6,15 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
+import { Text } from '../components/Typography';
 import { Ionicons } from '@expo/vector-icons';
 
 import { Button, Field, Notice } from '../components/ui';
 import { getBaseUrl, setBaseUrl } from '../api/client';
 import { system } from '../api/endpoints';
-import { colors, radius, spacing, typography } from '../theme';
+import { colors, radius, spacing, typography, fonts } from '../theme';
 import { useAuth } from '../store/useAuth';
 
 export default function LoginScreen({ navigation }) {
@@ -66,13 +66,13 @@ export default function LoginScreen({ navigation }) {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.hero}>
           <Image
-            source={require('../../assets/mark-indigo.png')}
+            source={require('../../assets/mark-green.png')}
             style={styles.mark}
             resizeMode="contain"
             accessibilityLabel="FindYourCollege"
           />
-          <Text style={styles.title}>Welcome back</Text>
-          <Text style={styles.subtitle}>Sign in to pick up where you left off.</Text>
+          <Text style={styles.title}>Your shortlist and matches</Text>
+          <Text style={styles.subtitle}>Sign in with the email you registered</Text>
         </View>
 
         <View style={styles.card}>
@@ -171,7 +171,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.xl,
   },
   altText: { ...typography.bodyMuted, fontSize: 14 },
-  altLink: { fontSize: 14, fontWeight: '700', color: colors.primary, marginLeft: 6 },
+  altLink: { fontSize: 14, fontFamily: fonts.semibold, color: colors.primary, marginLeft: 8 },
 
   serverToggle: {
     flexDirection: 'row',
@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: spacing.xxl,
   },
-  serverToggleText: { ...typography.caption, color: colors.textLight, marginLeft: 5 },
+  serverToggleText: { ...typography.caption, color: colors.textLight, marginLeft: 4 },
   serverPanel: {
     marginTop: spacing.md,
     padding: spacing.lg,

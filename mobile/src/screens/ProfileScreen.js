@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Typography';
 
 import FactorBars from '../components/FactorBars';
 import { Badge, Button, Card, KeyValue, Notice, SectionHeader } from '../components/ui';
 import { CATEGORIES, EXAMS, FACTORS } from '../config';
 import { getBaseUrl } from '../api/client';
 import { system } from '../api/endpoints';
-import { colors, formatInr, formatRank, spacing, typography } from '../theme';
+import { colors, formatInr, formatRank, spacing, typography, fonts } from '../theme';
 import { useAuth } from '../store/useAuth';
 import { useShortlist } from '../store/useShortlist';
 
@@ -277,17 +278,19 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.xs, marginTop: spacing.sm },
   avatar: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: colors.primary,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 13,
+    marginRight: 12,
   },
-  avatarText: { fontSize: 19, fontWeight: '800', color: colors.white, letterSpacing: -0.3 },
-  name: { fontSize: 19, fontWeight: '800', letterSpacing: -0.5, color: colors.text },
-  email: { fontSize: 12.5, color: colors.textMuted, marginTop: 2 },
+  avatarText: { fontSize: 18, fontFamily: fonts.displayMedium, color: colors.text },
+  name: { fontSize: 20, fontFamily: fonts.semibold, color: colors.text },
+  email: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   rankRow: {
     flexDirection: 'row',
@@ -297,10 +300,10 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
   },
   rankLabel: { ...typography.body },
-  rankValue: { ...typography.body, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  rankValue: { ...typography.body, fontFamily: fonts.semibold, fontVariant: ['tabular-nums'] },
   rankMissing: { ...typography.body, color: colors.textLight },
   devToggle: { alignSelf: 'center', paddingVertical: spacing.sm, marginBottom: spacing.sm },
-  devToggleText: { fontSize: 12, fontWeight: '600', color: colors.textLight },
+  devToggleText: { fontSize: 12, fontFamily: fonts.semibold, color: colors.textLight },
   muted: { ...typography.caption, lineHeight: 18 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.sm },
   chip: { marginRight: spacing.xs, marginBottom: spacing.xs },
@@ -320,7 +323,7 @@ const styles = StyleSheet.create({
   },
   stepNumber: { ...typography.label, fontSize: 12, color: colors.primary },
   stepText: { flex: 1 },
-  stepTitle: { ...typography.body, fontWeight: '700', marginBottom: 3 },
+  stepTitle: { ...typography.body, fontFamily: fonts.semibold, marginBottom: 4 },
   stepBody: { ...typography.bodyMuted, lineHeight: 20 },
   methodNote: {
     ...typography.caption,
@@ -340,6 +343,6 @@ const styles = StyleSheet.create({
   },
   metaRowFirst: { borderTopWidth: 0, paddingTop: 0 },
   metaLabel: { ...typography.bodyMuted, marginRight: spacing.md },
-  metaValue: { ...typography.body, fontWeight: '600', flex: 1, textAlign: 'right' },
+  metaValue: { ...typography.body, fontFamily: fonts.semibold, flex: 1, textAlign: 'right' },
   signOut: { marginTop: spacing.xl },
 });

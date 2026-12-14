@@ -1,8 +1,9 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, radius, spacing, typography } from '../theme';
+import { colors, radius, spacing, typography, fonts } from '../theme';
 
 const STEP_NAMES = ['Marks', 'You', 'Wants', 'Priorities'];
 
@@ -59,19 +60,17 @@ const styles = StyleSheet.create({
   },
   steps: { flexDirection: 'row', marginBottom: spacing.lg },
   step: { flex: 1 },
-  stepGap: { marginLeft: 6 },
+  stepGap: { marginLeft: 8 },
   bar: { height: 4, borderRadius: radius.pill, backgroundColor: colors.border },
   barActive: { backgroundColor: colors.primary },
   name: {
-    marginTop: 5,
-    fontSize: 9.5,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
+    marginTop: 4,
+    fontSize: 12,
+    fontFamily: fonts.semibold,
     color: colors.textLight,
   },
   nameNow: { color: colors.primary },
   nameDone: { color: colors.textMuted },
-  title: { ...typography.title, fontSize: 23, lineHeight: 28 },
-  subtitle: { fontSize: 13, lineHeight: 19.5, color: colors.textMuted, marginTop: 6 },
+  title: { ...typography.title, fontSize: 24, lineHeight: 28 },
+  subtitle: { fontSize: 13, lineHeight: 19.5, color: colors.textMuted, marginTop: 8 },
 });

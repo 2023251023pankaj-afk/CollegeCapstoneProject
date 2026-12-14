@@ -1,7 +1,8 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 
-import { colors, statusColors } from '../theme';
+import { colors, statusColors, fonts } from '../theme';
 
 const SIZES = {
   md: { size: 56, stroke: 5, font: 17, unit: 9 },
@@ -93,8 +94,8 @@ const styles = StyleSheet.create({
   container: { alignItems: 'center' },
   window: { position: 'absolute', top: 0, overflow: 'hidden' },
   center: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
-  value: { fontWeight: '800', color: colors.text, letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
-  unit: { fontWeight: '700', color: colors.textLight },
-  pill: { marginTop: 6, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999 },
-  pillText: { fontSize: 9.5, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase' },
+  value: { fontFamily: fonts.semibold, color: colors.text, fontVariant: ['tabular-nums'] },
+  unit: { fontFamily: fonts.semibold, color: colors.textLight },
+  pill: { marginTop: 8, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999 },
+  pillText: { fontSize: 12, fontFamily: fonts.semibold, },
 });

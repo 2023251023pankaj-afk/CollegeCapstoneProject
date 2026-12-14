@@ -5,7 +5,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import { Loading } from '../components/ui';
-import { colors } from '../theme';
+import { colors, fonts } from '../theme';
 import { useAuth } from '../store/useAuth';
 
 import LoginScreen from '../screens/LoginScreen';
@@ -29,9 +29,10 @@ const Stack = createNativeStackNavigator();
 const Tabs = createBottomTabNavigator();
 
 const screenOptions = {
-  headerStyle: { backgroundColor: colors.surface },
-  headerTitleStyle: { fontWeight: '700', color: colors.text },
-  headerTintColor: colors.primary,
+  headerStyle: { backgroundColor: colors.background },
+  headerShadowVisible: false,
+  headerTitleStyle: { fontFamily: fonts.semibold, fontSize: 17, color: colors.text },
+  headerTintColor: colors.text,
   contentStyle: { backgroundColor: colors.background },
 };
 
@@ -71,8 +72,9 @@ function MainTabs() {
       screenOptions={({ route }) => ({
         ...screenOptions,
         tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textLight,
+        tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
+        tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 12 },
         // Outline when idle, solid when selected. Colour alone is a weak
         // signal for which tab you are on - it fails in bright sunlight, on a
         // washed-out screen, and for anyone with a colour vision deficiency.
@@ -80,7 +82,7 @@ function MainTabs() {
         // hue, which is why every platform's own tab bar does it.
         tabBarIcon: ({ focused, color, size }) => {
           const icons = {
-            Recommend: 'sparkles',
+            Recommend: 'list',
             Explore: 'search',
             Shortlist: 'bookmark',
             Profile: 'person',
@@ -127,7 +129,7 @@ export default function RootNavigator() {
   const status = useAuth((state) => state.status);
   const onboardingComplete = useAuth((state) => state.user?.onboardingComplete);
 
-  if (status === 'loading') return <Loading label="Starting FindYourCollege..." />;
+  if (status === 'loading') return <Loading label="Opening FindYourCollege" />;
 
   return (
     <NavigationContainer>

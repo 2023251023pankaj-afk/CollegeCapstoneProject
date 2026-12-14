@@ -1,19 +1,20 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Typography';
 import { Ionicons } from '@expo/vector-icons';
 
 import CollegeCard from '../components/CollegeCard';
 import { Badge, Button, EmptyState, Notice, SkeletonList } from '../components/ui';
 import { STORAGE_KEYS } from '../config';
 import { recommendations } from '../api/endpoints';
-import { colors, radius, spacing, typography } from '../theme';
+import { colors, radius, spacing, typography, fonts } from '../theme';
 import { useAuth } from '../store/useAuth';
 import { useShortlist } from '../store/useShortlist';
 
 const FILTER_REASONS = {
-  branch: 'course not in your list',
+  branch: 'not in your course list',
   stream: 'different stream',
   college_type: 'institute type you excluded',
   rank_above_cutoff: 'rank above last year’s cutoff',
@@ -129,9 +130,8 @@ export default function ResultsScreen({ navigation }) {
   if (loading && !data) {
     return (
       <View style={[styles.container, styles.content]}>
-        <Text style={styles.eyebrow}>For you</Text>
         <Text style={styles.title}>Finding your courses</Text>
-        <Text style={styles.subtitle}>Checking every course against your marks, rank and choices...</Text>
+        <Text style={styles.subtitle}>Checking every course against your marks, rank and choices</Text>
         <SkeletonList count={3} />
       </View>
     );
@@ -188,7 +188,6 @@ export default function ResultsScreen({ navigation }) {
       }
       ListHeaderComponent={
         <View>
-          <Text style={styles.eyebrow}>For you</Text>
           <Text style={styles.title}>
             {meta
               ? `${eligible} ${eligible === 1 ? 'course' : 'courses'} you can enter`
@@ -408,18 +407,10 @@ export default function ResultsScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
-  eyebrow: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    letterSpacing: 0.9,
-    textTransform: 'uppercase',
-    color: colors.primary,
-    marginTop: spacing.xs,
-  },
-  title: { ...typography.title, fontSize: 27, lineHeight: 31, marginTop: 3 },
-  subtitle: { fontSize: 13.5, lineHeight: 20, color: colors.textMuted, marginTop: 7 },
-  strong: { fontWeight: '700', color: colors.text },
-  funnel: { flexDirection: 'row', alignItems: 'center', marginTop: 13, marginBottom: spacing.lg },
+  title: { ...typography.title, marginTop: spacing.sm },
+  subtitle: { fontSize: 14, lineHeight: 20, color: colors.textMuted, marginTop: spacing.sm },
+  strong: { fontFamily: fonts.semibold, color: colors.text },
+  funnel: { flexDirection: 'row', alignItems: 'center', marginTop: 12, marginBottom: spacing.lg },
   funnelBar: {
     flex: 1,
     height: 7,
@@ -428,27 +419,27 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   funnelFill: { height: 7, backgroundColor: colors.primary, borderRadius: radius.pill },
-  funnelText: { fontSize: 11.5, fontWeight: '700', color: colors.textMuted, marginLeft: spacing.sm },
+  funnelText: { fontSize: 12, fontFamily: fonts.semibold, color: colors.textMuted, marginLeft: spacing.sm },
 
   controls: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: spacing.md },
   control: {
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 36,
-    paddingHorizontal: 13,
-    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
     marginRight: spacing.sm,
     marginBottom: spacing.sm,
   },
-  controlActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  controlText: { fontSize: 12.5, fontWeight: '600', color: colors.textMuted },
-  controlTextActive: { color: colors.white },
-  controlTextIcon: { marginLeft: 5 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.textMuted, opacity: 0.55, marginRight: 6 },
-  dotActive: { backgroundColor: colors.white, opacity: 1 },
+  controlActive: { backgroundColor: colors.primaryLight, borderColor: colors.primary },
+  controlText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.textMuted },
+  controlTextActive: { color: colors.primaryDark },
+  controlTextIcon: { marginLeft: 4 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.textMuted, opacity: 0.55, marginRight: 8 },
+  dotActive: { backgroundColor: colors.primary, opacity: 1 },
 
   empty: { alignItems: 'center', paddingHorizontal: spacing.xl, paddingVertical: spacing.xxl },
   emptyArt: { alignItems: 'center', marginBottom: spacing.md },
@@ -458,10 +449,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryLight,
     borderWidth: 1.5,
     borderColor: colors.primaryBorder,
-    marginBottom: 9,
+    marginBottom: 8,
   },
   emptyBarLast: { backgroundColor: colors.surfaceSunken, borderColor: colors.border, borderStyle: 'dashed' },
-  emptyTitle: { fontSize: 17, fontWeight: '700', letterSpacing: -0.3, color: colors.text, textAlign: 'center' },
+  emptyTitle: { fontSize: 18, fontFamily: fonts.semibold, color: colors.text, textAlign: 'center' },
   emptyMessage: { fontSize: 13, lineHeight: 19.5, color: colors.textMuted, textAlign: 'center', marginTop: spacing.sm },
   emptyActions: { alignSelf: 'stretch', marginTop: spacing.lg },
   emptyButton: { minHeight: 44, marginBottom: spacing.sm },

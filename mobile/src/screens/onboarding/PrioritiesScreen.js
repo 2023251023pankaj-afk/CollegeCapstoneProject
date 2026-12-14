@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/Typography';
 
 import OnboardingHeader from '../../components/OnboardingHeader';
 import PrioritySlider from '../../components/PrioritySlider';
@@ -108,7 +109,7 @@ export default function PrioritiesScreen({ navigation, route }) {
       ) : null}
 
       <ScrollView contentContainerStyle={styles.content}>
-        <FormSection icon="sparkles-outline" title="Quick starts" subtitle="A starting point you can then fine-tune">
+        <FormSection icon="albums-outline" title="Quick starts" subtitle="A starting point you can then fine-tune">
           <ChipRow>
             {Object.entries(PRESETS).map(([label, preset]) => (
               <Chip
@@ -190,7 +191,7 @@ export default function PrioritiesScreen({ navigation, route }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, paddingTop: spacing.xl, paddingBottom: spacing.xxl },
-  missingText: { ...typography.caption, color: colors.warning, fontSize: 13.5, lineHeight: 20 },
+  missingText: { ...typography.caption, color: colors.warning, fontSize: 14, lineHeight: 20 },
   missingActions: { marginTop: spacing.md },
   missingButton: { minHeight: 44 },
   footer: {

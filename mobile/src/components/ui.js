@@ -6,13 +6,12 @@ import {
   Modal,
   Pressable,
   StyleSheet,
-  Text,
-  TextInput,
   View,
 } from 'react-native';
+import { Text, TextInput } from './Typography';
 import { Ionicons } from '@expo/vector-icons';
 
-import { colors, radius, shadow, spacing, typography } from '../theme';
+import { colors, radius, shadow, spacing, typography, fonts } from '../theme';
 
 /** Shared primitives. Every screen builds from these so spacing stays even. */
 
@@ -43,14 +42,14 @@ export function Button({
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={variant === 'primary' ? colors.white : colors.primary} />
+        <ActivityIndicator color={variant === 'primary' ? colors.white : colors.text} />
       ) : (
         <View style={styles.buttonInner}>
           {icon ? (
             <Ionicons
               name={icon}
-              size={17}
-              color={variant === 'primary' ? colors.white : colors.primary}
+              size={18}
+              color={variant === 'primary' ? colors.white : variant === 'danger' ? colors.danger : variant === 'ghost' ? colors.primary : colors.text}
               style={styles.buttonIcon}
             />
           ) : null}
@@ -61,6 +60,7 @@ export function Button({
               variant === 'secondary' && styles.buttonTextSecondary,
               variant === 'ghost' && styles.buttonTextGhost,
               variant === 'danger' && styles.buttonTextDanger,
+              isDisabled && variant !== 'primary' && styles.buttonTextDisabled,
             ]}
           >
             {title}
@@ -94,7 +94,7 @@ export function FormSection({ title, subtitle, icon, children, style }) {
         <View style={styles.formSectionHeader}>
           {icon ? (
             <View style={styles.formSectionIcon}>
-              <Ionicons name={icon} size={16} color={colors.primary} />
+              <Ionicons name={icon} size={18} color={colors.textMuted} />
             </View>
           ) : null}
           <View style={{ flex: 1 }}>
@@ -245,7 +245,7 @@ export function SearchField({ value, onChangeText, placeholder = 'Search', style
   const [focused, setFocused] = useState(false);
   return (
     <View style={[styles.searchWrap, focused && styles.searchWrapFocused, style]}>
-      <Ionicons name="search" size={18} color={focused ? colors.primary : colors.textLight} />
+      <Ionicons name="search" size={18} color={colors.textMuted} />
       <TextInput
         style={styles.searchInput}
         value={value}
@@ -324,7 +324,7 @@ export function Select({
   label,
   hint,
   value,
-  placeholder = 'Select...',
+  placeholder = 'Select',
   options,
   onChange,
   searchable = false,
@@ -372,7 +372,7 @@ export function Select({
           {value || placeholder}
         </Text>
         <View style={[styles.selectChevron, disabled && styles.selectChevronDisabled]}>
-          <Ionicons name="chevron-down" size={16} color={disabled ? colors.textLight : colors.primary} />
+          <Ionicons name="chevron-down" size={18} color={disabled ? colors.textLight : colors.textMuted} />
         </View>
       </Pressable>
       {hint ? <Text style={styles.fieldHint}>{hint}</Text> : null}
@@ -441,7 +441,7 @@ export function Select({
                       {item}
                     </Text>
                     {selected ? (
-                      <Ionicons name="checkmark-circle" size={20} color={colors.primary} />
+                      <Ionicons name="checkmark" size={18} color={colors.primary} />
                     ) : null}
                   </Pressable>
                 );
@@ -468,10 +468,10 @@ export function SectionHeader({ title, subtitle, action }) {
 }
 
 const NOTICE_TONES = {
-  info: { bg: colors.infoBg, fg: colors.info, line: colors.primaryBorder, icon: 'information-circle-outline' },
-  warning: { bg: colors.warningBg, fg: colors.warning, line: '#F3DFC4', icon: 'alert-circle-outline' },
-  danger: { bg: colors.dangerBg, fg: colors.danger, line: '#F7C9D3', icon: 'close-circle-outline' },
-  success: { bg: colors.successBg, fg: colors.success, line: '#C6E9DA', icon: 'checkmark-circle-outline' },
+  info: { bg: colors.infoBg, fg: colors.info, line: colors.border, icon: 'information-circle-outline' },
+  warning: { bg: colors.warningBg, fg: colors.warning, line: '#EBD7B4', icon: 'alert-circle-outline' },
+  danger: { bg: colors.dangerBg, fg: colors.danger, line: '#F0CCC6', icon: 'close-circle-outline' },
+  success: { bg: colors.successBg, fg: colors.success, line: '#C5E2D1', icon: 'checkmark-circle-outline' },
 };
 
 export function Notice({ tone = 'info', title, children }) {
@@ -495,10 +495,10 @@ export function Notice({ tone = 'info', title, children }) {
   );
 }
 
-export function Loading({ label = 'Loading...' }) {
+export function Loading({ label = 'Loading' }) {
   return (
     <View style={styles.centered}>
-      <ActivityIndicator size="large" color={colors.primary} />
+      <ActivityIndicator size="large" color={colors.textMuted} />
       <Text style={styles.centeredText}>{label}</Text>
     </View>
   );
@@ -508,7 +508,7 @@ export function EmptyState({ title, message, actionLabel, onAction, icon = 'sear
   return (
     <View style={styles.centered}>
       <View style={styles.emptyIcon}>
-        <Ionicons name={icon} size={26} color={colors.primary} />
+        <Ionicons name={icon} size={24} color={colors.textMuted} />
       </View>
       <Text style={styles.emptyTitle}>{title}</Text>
       {message ? <Text style={styles.emptyMessage}>{message}</Text> : null}
@@ -528,152 +528,151 @@ export function KeyValue({ label, value, style }) {
   return (
     <View style={[styles.keyValue, style]}>
       <Text style={styles.keyValueLabel}>{label}</Text>
-      <Text style={styles.keyValueValue}>{value ?? '--'}</Text>
+      <Text style={[styles.keyValueValue, /\d/.test(String(value ?? '')) && styles.keyValueFigure]}>
+        {value ?? '--'}
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // Buttons: 48 tall, 10 radius. The primary is the one green fill; the
+  // secondary is a clear surface with a hairline rim; nothing glows.
   button: {
-    minHeight: 52,
+    minHeight: 48,
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.xl,
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
   buttonInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   buttonIcon: { marginRight: spacing.sm },
-  buttonPrimary: { backgroundColor: colors.primary, ...shadow.accent },
-  buttonSecondary: { backgroundColor: colors.primaryLight },
-  buttonGhost: { backgroundColor: 'transparent' },
-  buttonDanger: { backgroundColor: colors.dangerBg },
-  buttonDisabled: { opacity: 0.45, shadowOpacity: 0, elevation: 0 },
-  buttonPressed: { transform: [{ scale: 0.985 }], opacity: 0.92 },
-  buttonText: { fontSize: 15.5, fontWeight: '700', letterSpacing: 0.1 },
+  buttonPrimary: { backgroundColor: colors.primary, borderColor: colors.primaryDark },
+  buttonSecondary: { backgroundColor: colors.surface, borderColor: colors.borderStrong },
+  buttonGhost: { backgroundColor: 'transparent', minHeight: 40, paddingHorizontal: spacing.md },
+  buttonDanger: { backgroundColor: 'transparent', borderColor: colors.borderStrong },
+  buttonDisabled: { opacity: 0.45 },
+  buttonPressed: { transform: [{ translateY: 1 }], opacity: 0.88 },
+  buttonText: { fontSize: 16, fontFamily: fonts.medium },
   buttonTextPrimary: { color: colors.white },
-  buttonTextSecondary: { color: colors.primary },
+  buttonTextSecondary: { color: colors.text },
   buttonTextGhost: { color: colors.primary },
   buttonTextDanger: { color: colors.danger },
+  buttonTextDisabled: { color: colors.textMuted },
 
+  // Cards: a raised paper sheet with a hairline, 14 radius, 16 padding.
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    padding: 15,
+    padding: spacing.lg,
     borderWidth: 1,
     borderColor: colors.border,
     ...shadow.card,
   },
-  cardPressed: { opacity: 0.9, transform: [{ scale: 0.995 }] },
+  cardPressed: { backgroundColor: colors.surfaceSunken },
 
   formSection: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg - 1,
-    padding: 15,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
     borderWidth: 1,
     borderColor: colors.border,
     marginBottom: spacing.lg,
-    ...shadow.card,
   },
-  formSectionHeader: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 13 },
-  formSectionIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-  formSectionTitle: { fontSize: 15, fontWeight: '700', letterSpacing: -0.3, color: colors.text },
-  formSectionSubtitle: { fontSize: 11.5, lineHeight: 16, color: colors.textMuted, marginTop: 2 },
+  formSectionHeader: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: spacing.md },
+  formSectionIcon: { width: 20, alignItems: 'flex-start', marginRight: spacing.sm, marginTop: 1 },
+  formSectionTitle: { fontSize: 16, lineHeight: 22, fontFamily: fonts.semibold, color: colors.text },
+  formSectionSubtitle: { fontSize: 13, lineHeight: 18, color: colors.textMuted, marginTop: 2 },
 
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: -spacing.sm },
 
+  // Choices are keys: a rim, mint when chosen. Selection never relies on
+  // colour alone: the rim thickens and the label weight steps up.
   chip: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 10,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
+    paddingHorizontal: spacing.md,
+    minHeight: 40,
+    justifyContent: 'center',
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
     marginRight: spacing.sm,
     marginBottom: spacing.sm,
   },
-  chipSmall: { paddingHorizontal: spacing.md, paddingVertical: 7 },
-  chipSelected: { backgroundColor: colors.primary, ...shadow.accent },
-  chipPressed: { opacity: 0.75 },
-  chipText: { fontSize: 14, fontWeight: '600', color: colors.text },
+  chipSmall: { paddingHorizontal: spacing.md, minHeight: 36 },
+  chipSelected: { backgroundColor: colors.primaryLight, borderColor: colors.primary, borderWidth: 1.5 },
+  chipPressed: { backgroundColor: colors.surfaceMuted },
+  chipText: { fontSize: 14, fontFamily: fonts.medium, color: colors.text },
   chipTextSmall: { fontSize: 13 },
-  chipTextSelected: { color: colors.white, fontWeight: '700' },
+  chipTextSelected: { color: colors.primaryDark, fontFamily: fonts.semibold },
 
   badge: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: 4,
-    borderRadius: radius.pill,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: 6,
     alignSelf: 'flex-start',
   },
-  badgeText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.4, textTransform: 'uppercase' },
+  badgeText: { fontSize: 12, lineHeight: 16, fontFamily: fonts.medium },
 
   field: { marginBottom: spacing.lg },
-  fieldLabel: { ...typography.label, marginBottom: spacing.sm },
+  fieldLabel: { ...typography.label, color: colors.text, marginBottom: spacing.sm },
   input: {
-    borderWidth: 1.5,
-    borderColor: colors.border,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
     borderRadius: radius.md,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
     fontSize: 16,
-    fontWeight: '500',
     color: colors.text,
-    backgroundColor: colors.surfaceSunken,
-    minHeight: 52,
+    backgroundColor: colors.surface,
+    minHeight: 48,
   },
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: colors.border,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
     borderRadius: radius.md,
-    paddingHorizontal: spacing.lg,
-    minHeight: 52,
-    backgroundColor: colors.surfaceSunken,
+    paddingHorizontal: spacing.md,
+    minHeight: 48,
+    backgroundColor: colors.surface,
   },
   inputBare: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 46,
     paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.xs,
     fontSize: 16,
-    fontWeight: '500',
     color: colors.text,
   },
-  adornment: { fontSize: 15, fontWeight: '700', color: colors.textMuted },
+  adornment: { fontSize: 16, fontFamily: fonts.mono, color: colors.textMuted },
   // pointerEvents on the unit label is set inline; see Field.
   inputMultiline: { minHeight: 96, textAlignVertical: 'top' },
-  inputFocused: {
-    borderColor: colors.primary,
-    backgroundColor: colors.surface,
-    ...shadow.card,
-  },
+  inputFocused: { borderColor: colors.primary, borderWidth: 2 },
   inputError: { borderColor: colors.danger, backgroundColor: colors.dangerBg },
   inputDisabled: { backgroundColor: colors.surfaceMuted, color: colors.textMuted },
-  inputFilled: { backgroundColor: colors.surface, borderColor: colors.primaryBorder },
-  fieldHint: { ...typography.caption, marginTop: spacing.sm },
-  fieldError: { ...typography.caption, color: colors.danger, marginTop: spacing.sm, fontWeight: '600' },
+  inputFilled: { borderColor: colors.borderStrong },
+  fieldHint: { ...typography.caption, marginTop: spacing.xs },
+  fieldError: { ...typography.caption, color: colors.danger, marginTop: spacing.xs, fontFamily: fonts.medium },
 
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
     minHeight: 48,
   },
-  searchWrapFocused: { borderColor: colors.primary, ...shadow.card },
+  searchWrapFocused: { borderColor: colors.primary },
   searchInput: {
     flex: 1,
-    paddingVertical: spacing.sm + 2,
+    paddingVertical: spacing.sm,
     paddingHorizontal: spacing.sm,
-    fontSize: 15.5,
+    fontSize: 16,
     color: colors.text,
   },
 
@@ -682,14 +681,14 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: spacing.xl,
-    marginBottom: spacing.lg,
+    padding: spacing.lg,
+    marginBottom: spacing.md,
   },
   skeletonRow: { flexDirection: 'row', alignItems: 'flex-start' },
   skeletonLines: { flex: 1, paddingRight: spacing.lg },
   skeletonScore: {
-    width: 66,
-    height: 58,
+    width: 64,
+    height: 56,
     borderRadius: radius.md,
     backgroundColor: colors.surfaceMuted,
   },
@@ -702,8 +701,8 @@ const styles = StyleSheet.create({
   },
   skeletonStat: { flex: 1, paddingRight: spacing.sm },
   bar: {
-    height: 11,
-    borderRadius: 5,
+    height: 12,
+    borderRadius: 4,
     backgroundColor: colors.surfaceMuted,
     marginBottom: spacing.sm,
   },
@@ -712,32 +711,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderWidth: 1.5,
-    borderColor: colors.border,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
     borderRadius: radius.md,
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.sm,
-    paddingVertical: spacing.sm,
-    minHeight: 52,
-    backgroundColor: colors.surfaceSunken,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.md,
+    minHeight: 48,
+    backgroundColor: colors.surface,
   },
-  selectFilled: { borderColor: colors.primaryBorder, backgroundColor: colors.surface },
-  selectPressed: { opacity: 0.85 },
+  selectFilled: { borderColor: colors.borderStrong },
+  selectPressed: { backgroundColor: colors.surfaceSunken },
   selectDisabled: { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
   selectTextDisabled: { color: colors.textLight },
-  selectChevronDisabled: { backgroundColor: colors.surface },
-  selectText: { fontSize: 16, fontWeight: '500', color: colors.text, flex: 1, marginRight: spacing.sm },
-  selectPlaceholder: { color: colors.textLight, fontWeight: '400' },
-  selectChevron: {
-    width: 34,
-    height: 34,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  selectChevronDisabled: {},
+  selectText: { fontSize: 16, color: colors.text, flex: 1, marginRight: spacing.sm },
+  selectPlaceholder: { color: colors.textLight },
+  selectChevron: { alignItems: 'center', justifyContent: 'center' },
 
-  modalRoot: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,23,42,0.5)' },
+  modalRoot: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
   modalSheet: {
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.xl,
@@ -746,23 +737,21 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     paddingHorizontal: spacing.xl,
     paddingBottom: spacing.xxl,
-    ...shadow.raised,
   },
   modalHandle: {
-    width: 44,
-    height: 5,
-    borderRadius: 3,
+    width: 40,
+    height: 4,
+    borderRadius: 2,
     backgroundColor: colors.borderStrong,
     alignSelf: 'center',
     marginBottom: spacing.lg,
   },
-  modalHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.lg },
-  modalTitle: { ...typography.heading, fontSize: 19, flex: 1 },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md },
+  modalTitle: { ...typography.heading, flex: 1 },
   modalClose: {
-    width: 32,
-    height: 32,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
+    width: 40,
+    height: 40,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -770,77 +759,69 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: radius.md,
-    backgroundColor: colors.surfaceMuted,
-    paddingHorizontal: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    paddingHorizontal: spacing.md,
     marginBottom: spacing.sm,
   },
   modalSearch: {
     flex: 1,
     paddingVertical: spacing.md,
     paddingLeft: spacing.sm,
-    fontSize: 15,
+    fontSize: 16,
     color: colors.text,
   },
   modalOption: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: spacing.lg - 2,
+    minHeight: 48,
     paddingHorizontal: spacing.md,
     marginHorizontal: -spacing.md,
-    borderRadius: radius.sm,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  modalOptionSelected: { backgroundColor: colors.primaryLight, borderBottomColor: 'transparent' },
+  modalOptionSelected: { backgroundColor: colors.primaryLight },
   modalOptionPressed: { backgroundColor: colors.surfaceMuted },
-  modalOptionText: { fontSize: 15.5, fontWeight: '500', color: colors.text },
-  modalOptionTextSelected: { color: colors.primary, fontWeight: '700' },
-  modalOptionClear: { color: colors.danger, fontWeight: '600' },
+  modalOptionText: { fontSize: 16, color: colors.text },
+  modalOptionTextSelected: { color: colors.primaryDark, fontFamily: fonts.semibold },
+  modalOptionClear: { color: colors.danger, fontFamily: fonts.medium },
   modalEmpty: { ...typography.bodyMuted, textAlign: 'center', paddingVertical: spacing.xxl },
 
+  // A section label sits closer to its own content than to the section above.
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    marginBottom: 10,
-    marginTop: 20,
+    marginBottom: spacing.sm,
+    marginTop: spacing.xl + spacing.xs,
   },
-  // Sections sit a step below card titles so a section and the card inside it
-  // no longer carry the same weight.
-  sectionTitle: { fontSize: 15, fontWeight: '700', letterSpacing: -0.3, color: colors.text },
-  sectionSubtitle: { fontSize: 11.5, lineHeight: 16, color: colors.textMuted, marginTop: 2 },
+  sectionTitle: { fontSize: 16, lineHeight: 22, fontFamily: fonts.semibold, color: colors.text },
+  sectionSubtitle: { fontSize: 13, lineHeight: 18, color: colors.textMuted, marginTop: 2 },
 
   notice: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    borderRadius: 13,
+    borderRadius: radius.md,
     borderWidth: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 13,
-    marginBottom: 13,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.md,
   },
-  noticeIcon: { marginRight: 10, marginTop: 1 },
+  noticeIcon: { marginRight: spacing.sm, marginTop: 1 },
   noticeContent: { flex: 1 },
-  noticeTitle: { fontSize: 13, fontWeight: '700', marginBottom: 2, letterSpacing: -0.1 },
-  noticeBody: { fontSize: 12.5, lineHeight: 19 },
+  noticeTitle: { fontSize: 14, lineHeight: 20, fontFamily: fonts.semibold, marginBottom: 2 },
+  noticeBody: { fontSize: 14, lineHeight: 20 },
 
   centered: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: spacing.xxl,
+    backgroundColor: colors.background,
   },
   centeredText: { ...typography.bodyMuted, marginTop: spacing.lg },
-  emptyIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.lg,
-  },
-  emptyTitle: { ...typography.heading, fontSize: 18, textAlign: 'center' },
+  emptyIcon: { marginBottom: spacing.md },
+  emptyTitle: { ...typography.heading, textAlign: 'center' },
   emptyMessage: {
     ...typography.bodyMuted,
     textAlign: 'center',
@@ -848,6 +829,7 @@ const styles = StyleSheet.create({
   },
 
   keyValue: { flex: 1, minWidth: 96, marginBottom: spacing.md },
-  keyValueLabel: { ...typography.label, fontSize: 11 },
-  keyValueValue: { fontSize: 16, fontWeight: '700', color: colors.text, marginTop: 3, letterSpacing: -0.2 },
+  keyValueLabel: { ...typography.label, fontSize: 12, lineHeight: 16 },
+  keyValueValue: { fontSize: 16, lineHeight: 22, fontFamily: fonts.medium, color: colors.text, marginTop: 2 },
+  keyValueFigure: { ...typography.figure },
 });

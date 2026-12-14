@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Typography';
 import { Ionicons } from '@expo/vector-icons';
 
 import { EmptyState, Loading, Notice } from '../components/ui';
 import { colleges as collegesApi } from '../api/endpoints';
-import { colors, formatInr, radius, spacing, typography } from '../theme';
+import { colors, formatInr, radius, spacing, typography, fonts } from '../theme';
 
 /*
  * Compare, laid out for a phone.
@@ -27,7 +28,7 @@ const SECTIONS = [
 const HIDDEN_ROWS = new Set(['location']);
 
 // One colour per college, used for its dot in the summary and in every row.
-const COLUMN_COLORS = ['#4F46E5', '#C2410C', '#0F766E', '#BE185D'];
+const COLUMN_COLORS = [colors.primary, colors.warning, colors.open, colors.textMuted];
 
 function formatValue(value, format, compact) {
   if (value === null || value === undefined || value === '') return '--';
@@ -131,9 +132,9 @@ export default function CompareScreen({ route }) {
                 </Text>
               </View>
               <View style={[styles.winPill, leading && styles.winPillLead]}>
-                {leading ? <Ionicons name="trophy" size={11} color={colors.white} /> : null}
+                {leading ? <Ionicons name="checkmark" size={14} color={colors.success} /> : null}
                 <Text style={[styles.winText, leading && styles.winTextLead]}>
-                  {`best in ${wins[index]} of ${scoredCount}`}
+                  {`Best in ${wins[index]} of ${scoredCount}`}
                 </Text>
               </View>
             </View>
@@ -222,20 +223,20 @@ const styles = StyleSheet.create({
   summaryRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.md },
   summaryDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   summaryText: { flex: 1, minWidth: 0, marginLeft: spacing.sm, marginRight: spacing.sm },
-  summaryName: { fontSize: 15, fontWeight: '800', color: colors.text },
+  summaryName: { fontSize: 16, fontFamily: fonts.semibold, color: colors.text },
   summaryMeta: { ...typography.caption, marginTop: 1 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   winPill: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    paddingHorizontal: 9, paddingVertical: 4,
-    borderRadius: radius.pill, backgroundColor: colors.surfaceMuted,
+    paddingHorizontal: 8, paddingVertical: 4,
+    borderRadius: 6, backgroundColor: colors.surfaceMuted,
   },
-  winPillLead: { backgroundColor: colors.success },
-  winText: { fontSize: 11, fontWeight: '700', color: colors.textMuted },
-  winTextLead: { color: colors.white },
+  winPillLead: { backgroundColor: colors.successBg },
+  winText: { fontSize: 12, fontFamily: fonts.semibold, color: colors.textMuted },
+  winTextLead: { color: colors.success },
 
   section: { marginTop: spacing.xl },
-  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.sm },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: spacing.sm },
   sectionTitle: { ...typography.label, color: colors.text },
   sectionCard: {
     backgroundColor: colors.surface,
@@ -248,27 +249,27 @@ const styles = StyleSheet.create({
   row: { paddingVertical: spacing.md },
   rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   rowLabelLine: {
-    flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 6,
+    flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 8,
   },
-  rowLabel: { fontSize: 13.5, fontWeight: '700', color: colors.text },
-  rowHint: { fontSize: 11, color: colors.textLight },
+  rowLabel: { fontSize: 14, fontFamily: fonts.semibold, color: colors.text },
+  rowHint: { fontSize: 12, color: colors.textLight },
 
   valueLine: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 7,
+    paddingVertical: 8,
     paddingHorizontal: spacing.sm,
     borderRadius: radius.sm,
   },
   valueLineBest: { backgroundColor: colors.successBg },
   valueName: { flex: 1, minWidth: 0, marginLeft: spacing.sm, fontSize: 14, color: colors.textMuted },
-  valueNameBest: { color: colors.text, fontWeight: '600' },
-  value: { fontSize: 14.5, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] },
-  valueBest: { color: colors.success, fontWeight: '800' },
+  valueNameBest: { color: colors.text, fontFamily: fonts.semibold },
+  value: { fontSize: 14, fontFamily: fonts.semibold, color: colors.text, fontVariant: ['tabular-nums'] },
+  valueBest: { color: colors.success, fontFamily: fonts.semibold },
   tickSlot: { width: 22, alignItems: 'flex-end' },
 
   sameLine: { flexDirection: 'row', alignItems: 'baseline', paddingHorizontal: spacing.sm, paddingVertical: 4 },
-  sameValue: { fontSize: 14.5, fontWeight: '700', color: colors.text },
+  sameValue: { fontSize: 14, fontFamily: fonts.semibold, color: colors.text },
   sameNote: { ...typography.caption, marginLeft: spacing.sm },
 
   footnote: { ...typography.caption, marginTop: spacing.lg, lineHeight: 18 },

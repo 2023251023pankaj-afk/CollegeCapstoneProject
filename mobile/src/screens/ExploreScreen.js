@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Typography';
 
 import { Button, Card, Chip, EmptyState, Notice, SearchField, SkeletonList } from '../components/ui';
 import { colleges as collegesApi } from '../api/endpoints';
-import { colors, formatInr, formatKm, formatLpa, spacing, typography } from '../theme';
+import { colors, formatInr, formatKm, formatLpa, spacing, typography, fonts } from '../theme';
 
 const SORTS = [
   { key: 'rank', label: 'By ranking' },
@@ -272,9 +273,9 @@ const styles = StyleSheet.create({
   card: { marginBottom: spacing.md },
   meta: { ...typography.caption, marginTop: 2 },
   stats: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.sm },
-  stat: { fontSize: 11.5, color: colors.textMuted, marginRight: spacing.md, marginTop: 2 },
-  statStrong: { color: colors.text, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  name: { fontSize: 14.5, fontWeight: '700', letterSpacing: -0.3, color: colors.text, lineHeight: 19 },
+  stat: { fontSize: 12, color: colors.textMuted, marginRight: spacing.md, marginTop: 2 },
+  statStrong: { color: colors.text, fontFamily: fonts.semibold, fontVariant: ['tabular-nums'] },
+  name: { fontSize: 14, fontFamily: fonts.semibold, color: colors.text, lineHeight: 19 },
   segs: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.xs },
   seg: {
     flexDirection: 'row',
@@ -285,12 +286,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
-    marginRight: 7,
-    marginBottom: 7,
+    marginRight: 8,
+    marginBottom: 8,
   },
   segOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  segDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.white, marginRight: 6 },
-  segText: { fontSize: 12.5, fontWeight: '600', color: colors.textMuted },
+  segDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.white, marginRight: 8 },
+  segText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.textMuted },
   segTextOn: { color: colors.white },
   footer: { ...typography.caption, textAlign: 'center', paddingVertical: spacing.lg },
 });

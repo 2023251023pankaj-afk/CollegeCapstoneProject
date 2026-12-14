@@ -1,14 +1,17 @@
 import React from 'react';
-import { Image, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, SafeAreaView, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Typography';
 
 import { Button, Notice } from '../components/ui';
-import { colors, spacing } from '../theme';
+import HairlineTray from '../components/HairlineTray';
+import { colors, fonts, radius, spacing } from '../theme';
 
 /**
  * The launch screen makes the claim first - colleges you can actually get
- * into - and then lists the three stages in the order the system runs them:
- * check, rank, explain. Numbered, because they are a sequence rather than a
- * menu of features.
+ * into - then shows it working: the Hairline tray, where a stronger rank lifts
+ * more courses and the rest sink. The three stages follow in the order the
+ * system runs them: check, rank, explain. Numbered, because they are a
+ * sequence rather than a menu of features.
  */
 const STEPS = [
   {
@@ -36,7 +39,7 @@ export default function WelcomeScreen({ navigation }) {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.markRow}>
           <Image
-            source={require('../../assets/mark-indigo.png')}
+            source={require('../../assets/mark-green.png')}
             style={styles.mark}
             resizeMode="contain"
             accessibilityLabel="FindYourCollege"
@@ -44,21 +47,26 @@ export default function WelcomeScreen({ navigation }) {
           <Text style={styles.wordmark}>FindYourCollege</Text>
         </View>
 
-        <Text style={styles.hero}>
-          Colleges you can <Text style={styles.heroAccent}>actually get into</Text>, ranked by what
-          you care about.
-        </Text>
+        <Text style={styles.hero}>Colleges you can actually get into</Text>
         <Text style={styles.sub}>
-          Not a ranking table. Your rank, your category, your budget and your distance from home -
-          checked first, then ordered.
+          Your rank, category, budget and distance from home are checked first. What is left is
+          ranked by what you care about, with the reason for each.
         </Text>
+
+        <View style={styles.figure}>
+          <HairlineTray
+            height={216}
+            label="Eight course cards in a tray. A stronger rank lifts more of them out; the ones it cannot reach sink."
+          />
+          <Text style={styles.figureCaption}>
+            Drag along the tray: a stronger rank opens more courses, and the rest sink
+          </Text>
+        </View>
 
         <View style={styles.steps}>
           {STEPS.map((step, index) => (
             <View key={step.title} style={[styles.step, index === 0 && styles.stepFirst]}>
-              <View style={styles.stepNum}>
-                <Text style={styles.stepNumText}>{index + 1}</Text>
-              </View>
+              <Text style={styles.stepNum}>{index + 1}</Text>
               <View style={styles.stepText}>
                 <Text style={styles.stepTitle}>{step.title}</Text>
                 <Text style={styles.stepBody}>{step.body}</Text>
@@ -78,7 +86,7 @@ export default function WelcomeScreen({ navigation }) {
         <Button title="Create an account" onPress={() => navigation.navigate('Signup')} />
         <Button
           title="I already have an account"
-          variant="ghost"
+          variant="secondary"
           onPress={() => navigation.navigate('Login')}
           style={styles.secondary}
         />
@@ -89,52 +97,64 @@ export default function WelcomeScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  content: { paddingHorizontal: spacing.xl + 2, paddingTop: spacing.xxl, paddingBottom: spacing.lg },
+  content: { paddingHorizontal: spacing.xl, paddingTop: spacing.xxl, paddingBottom: spacing.lg },
 
   markRow: { flexDirection: 'row', alignItems: 'center' },
-  mark: { width: 34, height: 34, borderRadius: 10 },
-  wordmark: { fontSize: 17, fontWeight: '800', letterSpacing: -0.5, color: colors.text, marginLeft: 9 },
+  mark: { width: 28, height: 28 },
+  wordmark: { fontSize: 18, fontFamily: fonts.displayMedium, color: colors.text, marginLeft: spacing.sm },
 
   hero: {
-    fontSize: 30,
-    fontWeight: '800',
-    letterSpacing: -1,
-    lineHeight: 34,
+    fontSize: 32,
+    fontFamily: fonts.display,
+    letterSpacing: -0.6,
+    lineHeight: 36,
     color: colors.text,
-    marginTop: 24,
+    marginTop: spacing.xxl,
   },
-  heroAccent: { color: colors.primary },
-  sub: { fontSize: 14, lineHeight: 21.5, color: colors.textMuted, marginTop: 11 },
+  sub: { fontSize: 16, lineHeight: 24, color: colors.textMuted, marginTop: spacing.md },
 
-  steps: { marginTop: spacing.xl, marginBottom: spacing.lg },
+  figure: {
+    marginTop: spacing.xl,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
+  figureCaption: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.textMuted,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
+  },
+
+  steps: { marginTop: spacing.lg, marginBottom: spacing.md },
   step: {
     flexDirection: 'row',
-    paddingVertical: 13,
-    borderTopWidth: 1,
-    borderTopColor: colors.surfaceMuted,
-  },
-  stepFirst: { borderTopWidth: 0 },
-  stepNum: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 11,
-  },
-  stepNumText: { fontSize: 11, fontWeight: '800', color: colors.primary },
-  stepText: { flex: 1 },
-  stepTitle: { fontSize: 13.5, fontWeight: '700', letterSpacing: -0.1, color: colors.text },
-  stepBody: { fontSize: 12, lineHeight: 17.5, color: colors.textMuted, marginTop: 3 },
-
-  actions: {
-    paddingHorizontal: spacing.lg + 2,
-    paddingTop: 11,
-    paddingBottom: spacing.lg,
-    backgroundColor: colors.surface,
+    paddingVertical: spacing.md,
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
-  secondary: { marginTop: 7, minHeight: 44 },
+  stepFirst: { borderTopWidth: 0 },
+  stepNum: {
+    width: 24,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.monoMedium,
+    color: colors.primary,
+  },
+  stepText: { flex: 1 },
+  stepTitle: { fontSize: 16, lineHeight: 22, fontFamily: fonts.semibold, color: colors.text },
+  stepBody: { fontSize: 14, lineHeight: 20, color: colors.textMuted, marginTop: 2 },
+
+  actions: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.lg,
+    backgroundColor: colors.background,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  secondary: { marginTop: spacing.sm },
 });

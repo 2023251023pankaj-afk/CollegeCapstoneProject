@@ -1,11 +1,12 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 import { Ionicons } from '@expo/vector-icons';
 
 import AdmissionHeadroom from './AdmissionHeadroom';
 import MatchScore from './MatchScore';
 import { Card } from './ui';
-import { colors, formatInr, formatKm, formatLpa, radius, spacing } from '../theme';
+import { colors, formatInr, formatKm, formatLpa, radius, spacing, fonts } from '../theme';
 
 const FLAG_LABELS = {
   above_budget: 'Above your budget',
@@ -153,7 +154,7 @@ function Stat({ label, value }) {
 }
 
 const styles = StyleSheet.create({
-  card: { marginBottom: 13 },
+  card: { marginBottom: 12 },
   cardLead: { borderColor: colors.primaryBorder },
 
   top: { flexDirection: 'row', alignItems: 'flex-start' },
@@ -166,44 +167,41 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 2,
-    marginRight: 10,
+    marginRight: 12,
   },
-  rankText: { fontSize: 11.5, fontWeight: '800', color: colors.primary },
+  rankText: { fontSize: 12, fontFamily: fonts.semibold, color: colors.primary },
   idText: { flex: 1 },
-  name: { fontSize: 16.5, fontWeight: '700', color: colors.text, letterSpacing: -0.3, lineHeight: 21 },
-  branchRow: { flexDirection: 'row', alignItems: 'center', marginTop: 5, flexWrap: 'wrap' },
+  name: { fontSize: 16, fontFamily: fonts.semibold, color: colors.text, lineHeight: 21 },
+  branchRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4, flexWrap: 'wrap' },
   code: {
-    backgroundColor: colors.primaryLight,
-    borderRadius: 5,
-    paddingHorizontal: 6,
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: 4,
+    paddingHorizontal: 8,
     paddingVertical: 2,
-    marginRight: 6,
+    marginRight: 8,
   },
-  codeText: { fontSize: 9.5, fontWeight: '800', letterSpacing: 0.7, color: colors.primary },
-  branch: { flex: 1, fontSize: 12.5, fontWeight: '600', color: colors.textMuted, lineHeight: 17 },
+  codeText: { fontSize: 12, fontFamily: fonts.monoMedium, color: colors.textMuted },
+  branch: { flex: 1, fontSize: 13, fontFamily: fonts.semibold, color: colors.textMuted, lineHeight: 17 },
   place: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
 
   stats: {
     flexDirection: 'row',
-    marginTop: 13,
+    marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: colors.surfaceMuted,
   },
   stat: { flex: 1, paddingRight: 4 },
   statLabel: {
-    fontSize: 9.5,
-    fontWeight: '700',
-    letterSpacing: 0.7,
-    textTransform: 'uppercase',
+    fontSize: 12,
+    fontFamily: fonts.semibold,
     color: colors.textLight,
   },
   statValue: {
-    fontSize: 13.5,
-    fontWeight: '700',
+    fontSize: 14,
+    fontFamily: fonts.semibold,
     color: colors.text,
-    marginTop: 3,
-    letterSpacing: -0.2,
+    marginTop: 4,
     fontVariant: ['tabular-nums'],
   },
 
@@ -211,11 +209,11 @@ const styles = StyleSheet.create({
     marginTop: 12,
     borderLeftWidth: 2.5,
     borderLeftColor: colors.primaryBorder,
-    paddingLeft: 11,
+    paddingLeft: 12,
   },
-  reasonRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 5 },
-  whyText: { fontSize: 12.5, color: colors.success, lineHeight: 18, marginLeft: 7, flex: 1 },
-  tradeoffText: { fontSize: 12.5, color: colors.warning, lineHeight: 18, marginLeft: 7, flex: 1 },
+  reasonRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 4 },
+  whyText: { fontSize: 13, color: colors.success, lineHeight: 18, marginLeft: 8, flex: 1 },
+  tradeoffText: { fontSize: 13, color: colors.warning, lineHeight: 18, marginLeft: 8, flex: 1 },
 
   flagRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
   flag: {
@@ -223,11 +221,11 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     paddingHorizontal: 8,
     paddingVertical: 4,
-    marginRight: 5,
-    marginTop: 3,
+    marginRight: 4,
+    marginTop: 4,
   },
   flagWarn: { backgroundColor: colors.warningBg },
-  flagText: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase', color: colors.info },
+  flagText: { fontSize: 12, fontFamily: fonts.semibold, color: colors.info },
   flagTextWarn: { color: colors.warning },
 
   save: {
@@ -241,6 +239,6 @@ const styles = StyleSheet.create({
   },
   saveActive: { backgroundColor: colors.successBg },
   savePressed: { opacity: 0.7 },
-  saveText: { fontSize: 13, fontWeight: '700', color: colors.primary, marginLeft: 7 },
+  saveText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.primary, marginLeft: 8 },
   saveTextActive: { color: colors.success },
 });

@@ -1,7 +1,8 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from './Typography';
 
-import { colors, formatRank, radius, statusColors } from '../theme';
+import { colors, formatRank, radius, statusColors, fonts } from '../theme';
 
 const QUOTA_LABELS = {
   HS: 'home-state quota',
@@ -107,26 +108,26 @@ export default function AdmissionHeadroom({ result, style }) {
 
 const styles = StyleSheet.create({
   box: {
-    marginTop: 13,
+    marginTop: 12,
     backgroundColor: colors.surfaceSunken,
     borderWidth: 1,
     borderColor: colors.surfaceMuted,
     borderRadius: radius.sm + 2,
-    paddingHorizontal: 11,
-    paddingVertical: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
   },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  you: { fontSize: 12, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] },
-  cut: { fontSize: 12, fontWeight: '600', color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  you: { fontSize: 12, fontFamily: fonts.semibold, color: colors.text, fontVariant: ['tabular-nums'] },
+  cut: { fontSize: 12, fontFamily: fonts.semibold, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   track: {
     height: 6,
     borderRadius: 999,
     backgroundColor: colors.border,
-    marginTop: 7,
-    marginBottom: 6,
+    marginTop: 8,
+    marginBottom: 8,
     overflow: 'hidden',
   },
   fill: { height: 6, borderRadius: 999 },
-  foot: { fontSize: 10.5, color: colors.textLight, flexShrink: 1 },
-  footStrong: { fontWeight: '700', color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  foot: { fontSize: 12.5, color: colors.textLight, flexShrink: 1 },
+  footStrong: { fontFamily: fonts.semibold, color: colors.textMuted, fontVariant: ['tabular-nums'] },
 });

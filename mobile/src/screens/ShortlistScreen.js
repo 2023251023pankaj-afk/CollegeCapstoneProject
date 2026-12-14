@@ -1,12 +1,13 @@
 import React, { useCallback, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Typography';
 
 import { Ionicons } from '@expo/vector-icons';
 
 import CollegeCard from '../components/CollegeCard';
 import { Button, EmptyState, Loading, Notice } from '../components/ui';
-import { colors, radius, spacing, typography } from '../theme';
+import { colors, radius, spacing, typography, fonts } from '../theme';
 import { useShortlist } from '../store/useShortlist';
 
 export default function ShortlistScreen({ navigation }) {
@@ -49,11 +50,10 @@ export default function ShortlistScreen({ navigation }) {
       keyExtractor={(item) => item.programId}
       ListHeaderComponent={
         <View>
-          <Text style={styles.eyebrow}>Shortlist</Text>
           <Text style={styles.title}>
             {items.length} saved {items.length === 1 ? 'course' : 'courses'}
           </Text>
-          <Text style={styles.subtitle}>Select 2 to 4 to compare them side by side.</Text>
+          <Text style={styles.subtitle}>Select 2 to 4 to compare them side by side</Text>
           {error ? <Notice tone="danger">{error}</Notice> : null}
         </View>
       }
@@ -129,16 +129,8 @@ export default function ShortlistScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
-  eyebrow: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    letterSpacing: 0.9,
-    textTransform: 'uppercase',
-    color: colors.primary,
-    marginTop: spacing.xs,
-  },
-  title: { ...typography.title, fontSize: 27, lineHeight: 31, marginTop: 3 },
-  subtitle: { fontSize: 13.5, lineHeight: 20, color: colors.textMuted, marginTop: 7, marginBottom: spacing.lg },
+  title: { ...typography.title, marginTop: spacing.sm },
+  subtitle: { fontSize: 14, lineHeight: 20, color: colors.textMuted, marginTop: spacing.sm, marginBottom: spacing.lg },
   cardWrap: { borderRadius: radius.lg + 2, borderWidth: 2, borderColor: 'transparent', marginBottom: spacing.xs },
   cardWrapSelected: { borderColor: colors.primary },
   select: {
@@ -151,7 +143,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  selectText: { fontSize: 13, fontWeight: '600', color: colors.textMuted, marginLeft: 7 },
+  selectText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.textMuted, marginLeft: 8 },
   selectTextOn: { color: colors.primary },
   footerNote: { ...typography.caption, textAlign: 'center', marginTop: spacing.sm },
 });

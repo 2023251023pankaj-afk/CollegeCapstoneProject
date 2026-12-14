@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Typography';
 
 import { Badge, Button, Card, Chip, EmptyState, Loading, Notice } from '../components/ui';
 import { EXAMS } from '../config';
 import { reminders as remindersApi } from '../api/endpoints';
-import { colors, spacing, typography } from '../theme';
+import { colors, spacing, typography, fonts } from '../theme';
 
 /**
  * Counselling dates, with a local notification a day before each one.
@@ -164,7 +165,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: spacing.md },
   card: { marginBottom: spacing.md },
   cardHeader: { flexDirection: 'row', alignItems: 'flex-start' },
-  eventTitle: { fontSize: 15, fontWeight: '700', color: colors.text, lineHeight: 20 },
+  eventTitle: { fontSize: 16, fontFamily: fonts.semibold, color: colors.text, lineHeight: 20 },
   eventMeta: { ...typography.caption, marginTop: 2 },
   button: { marginTop: spacing.md, alignSelf: 'flex-start', paddingHorizontal: 0 },
 });
