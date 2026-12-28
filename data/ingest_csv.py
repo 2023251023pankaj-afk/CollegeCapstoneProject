@@ -7,6 +7,10 @@ Converts real, officially-sourced admission data in CSV form into the exact
 JSON schema the ML service and API consume, so replacing the synthetic seed
 data needs no code changes anywhere else.
 
+It covers admission by entrance-exam rank only. Colleges that admit on a CUET
+score, a class 12 merit list or a minimum mark have no closing rank to put in
+programs.csv; those are built by merit_admission.py.
+
 Two input files are expected.
 
 colleges.csv
@@ -70,7 +74,11 @@ PROGRAM_COLUMNS = [
 ]
 
 VALID_EXAMS = {"JEE_MAIN", "JEE_ADVANCED", "NEET_UG", "STATE_CET"}
-VALID_QUOTA_SCHEMES = {"AI", "NIT", "STATE"}
+VALID_TYPES = {"Government", "Private", "Deemed"}
+VALID_STREAMS = {"Engineering", "Medical"}
+# Which quotas each scheme has. A programme filed under a quota its college does
+# not use is never found by the recommender, which then reads another list.
+QUOTAS_BY_SCHEME = {"AI": {"AI"}, "NIT": {"HS", "OS"}, "STATE": {"HS", "OS"}}
 VALID_CATEGORIES = {"GENERAL", "EWS", "OBC", "SC", "ST", "PWD"}
 
 
@@ -95,6 +103,12 @@ def as_int(value: str, field: str, row: int) -> int:
     return int(round(as_float(value, field, row)))
 
 
+def one_of(value: str, allowed: set, field: str, row: int) -> str:
+    if value not in allowed:
+        raise IngestError(f"row {row}: {field} must be one of {sorted(allowed)}, got {value!r}")
+    return value
+
+
 def pipe_list(value: str) -> list:
     if not value:
         return []
@@ -113,18 +127,15 @@ def read_colleges(path: Path) -> dict:
             cid = (row["college_id"] or "").strip()
             if not cid:
                 continue
-            exam = (row["exam"] or "").strip().upper()
-            if exam not in VALID_EXAMS:
-                raise IngestError(f"row {i}: exam must be one of {sorted(VALID_EXAMS)}, got {exam!r}")
-            scheme = (row["quota_scheme"] or "AI").strip().upper()
-            if scheme not in VALID_QUOTA_SCHEMES:
-                raise IngestError(f"row {i}: quota_scheme must be one of {sorted(VALID_QUOTA_SCHEMES)}")
+            exam = one_of((row["exam"] or "").strip().upper(), VALID_EXAMS, "exam", i)
+            scheme = one_of((row["quota_scheme"] or "AI").strip().upper(),
+                            set(QUOTAS_BY_SCHEME), "quota_scheme", i)
 
             colleges[cid] = {
                 "college_id": cid,
                 "name": row["name"].strip(),
                 "short_name": (row["short_name"] or row["name"]).strip(),
-                "type": row["type"].strip().title(),
+                "type": one_of((row["type"] or "").strip().title(), VALID_TYPES, "type", i),
                 "city": row["city"].strip(),
                 "state": row["state"].strip(),
                 "location": {
@@ -135,7 +146,8 @@ def read_colleges(path: Path) -> dict:
                 "exam": exam,
                 "quota_scheme": scheme,
                 "established": as_int(row["established"] or 0, "established", i),
-                "stream": (row["stream"] or "Engineering").strip().title(),
+                "stream": one_of((row["stream"] or "Engineering").strip().title(),
+                                 VALID_STREAMS, "stream", i),
                 "accreditation": {
                     "nirf_rank": as_int(row["nirf_rank"] or 0, "nirf_rank", i) or None,
                     "naac_grade": (row["naac_grade"] or "").strip() or None,
@@ -210,10 +222,9 @@ def read_programs(path: Path, colleges: dict) -> None:
                     "data_source": "csv-import",
                 }
 
-            category = (row["category"] or "").strip().upper()
-            if category not in VALID_CATEGORIES:
-                raise IngestError(f"row {i}: category must be one of {sorted(VALID_CATEGORIES)}")
-            quota = (row["quota"] or "AI").strip().upper()
+            category = one_of((row["category"] or "").strip().upper(), VALID_CATEGORIES, "category", i)
+            quota = one_of((row["quota"] or "AI").strip().upper(),
+                           QUOTAS_BY_SCHEME[colleges[cid]["quota_scheme"]], "quota", i)
             year = str(as_int(row["year"], "year", i))
             ranks[key][year][quota][category] = as_int(row["closing_rank"], "closing_rank", i)
 

@@ -12,6 +12,7 @@ import {
 import { DMMono_400Regular, DMMono_500Medium } from '@expo-google-fonts/dm-mono';
 
 import RootNavigator from './src/navigation';
+import { prepareReminders } from './src/notifications';
 import { useAuth } from './src/store/useAuth';
 import { colors } from './src/theme';
 
@@ -30,6 +31,7 @@ export default function App() {
   });
 
   useEffect(() => {
+    prepareReminders();
     restore();
   }, [restore]);
 

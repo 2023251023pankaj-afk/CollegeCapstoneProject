@@ -3,13 +3,17 @@ import {
   ActivityIndicator,
   Animated,
   FlatList,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   View,
 } from 'react-native';
 import { Text, TextInput } from './Typography';
 import { Ionicons } from '@expo/vector-icons';
+import { useHeaderHeight } from '@react-navigation/elements';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, radius, shadow, spacing, typography, fonts } from '../theme';
 
@@ -28,6 +32,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={title}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       onPress={isDisabled ? undefined : onPress}
       style={({ pressed }) => [
@@ -108,6 +113,42 @@ export function FormSection({ title, subtitle, icon, children, style }) {
   );
 }
 
+/**
+ * A screen with a form on it, kept clear of the iOS keyboard. The padding is
+ * measured from the top of the form, so a header above it has to be counted in,
+ * or the keyboard covers the button at the bottom.
+ */
+export function FormScreen({ children }) {
+  const headerHeight = useHeaderHeight();
+  return (
+    <KeyboardAvoidingView
+      style={styles.formScreen}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={headerHeight}
+    >
+      {children}
+    </KeyboardAvoidingView>
+  );
+}
+
+/**
+ * The bar holding a screen's main button. It keeps clear of the home indicator,
+ * and of Android's navigation buttons, which are drawn on top of the app.
+ */
+export function Footer({ children }) {
+  const { bottom } = useSafeAreaInsets();
+  return (
+    <View style={[styles.footer, { paddingBottom: Math.max(spacing.xl, bottom + spacing.sm) }]}>
+      {children}
+    </View>
+  );
+}
+
+/** The same clearance for a screen that scrolls all the way to the bottom edge. */
+export function useBottomPadding() {
+  return { paddingBottom: useSafeAreaInsets().bottom + spacing.xxl };
+}
+
 /** A wrapping row of chips, with the gaps handled here rather than per screen. */
 export function ChipRow({ children, style }) {
   return <View style={[styles.chipRow, style]}>{children}</View>;
@@ -184,6 +225,7 @@ export function Field({
   const input = (
     <TextInput
       ref={inputRef}
+      accessibilityLabel={label}
       style={[
         adorned ? styles.inputBare : styles.input,
         multiline && styles.inputMultiline,
@@ -315,10 +357,9 @@ export function SkeletonList({ count = 3 }) {
 
 /**
  * A tap-to-open bottom sheet standing in for a native `<select>` - built from
- * core RN (Modal + FlatList) rather than a picker package, since none of the
- * platform picker libraries are available to install here (see
- * ../stubs/README.md). Good for a list too long to lay out as chips, like the
- * 20+ states in the home-state field.
+ * core RN (Modal + FlatList), so it looks the same on both platforms and needs
+ * no picker package. Good for a list too long to lay out as chips, like the
+ * home-state field.
  */
 export function Select({
   label,
@@ -351,6 +392,7 @@ export function Select({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
+        accessibilityValue={{ text: value || placeholder }}
         accessibilityState={{ disabled }}
         disabled={disabled}
         style={({ pressed }) => [
@@ -378,7 +420,10 @@ export function Select({
       {hint ? <Text style={styles.fieldHint}>{hint}</Text> : null}
 
       <Modal visible={open} animationType="slide" transparent onRequestClose={() => setOpen(false)}>
-        <View style={styles.modalRoot}>
+        <KeyboardAvoidingView
+          style={styles.modalRoot}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
           <View style={styles.modalSheet}>
             <View style={styles.modalHandle} />
@@ -434,6 +479,9 @@ export function Select({
                       pressed && styles.modalOptionPressed,
                     ]}
                     onPress={() => choose(item)}
+                    accessibilityRole="button"
+                    accessibilityLabel={item}
+                    accessibilityState={{ selected }}
                   >
                     <Text
                       style={[styles.modalOptionText, selected && styles.modalOptionTextSelected]}
@@ -449,7 +497,7 @@ export function Select({
               ListEmptyComponent={<Text style={styles.modalEmpty}>No matches</Text>}
             />
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -474,10 +522,10 @@ const NOTICE_TONES = {
   success: { bg: colors.successBg, fg: colors.success, line: '#C5E2D1', icon: 'checkmark-circle-outline' },
 };
 
-export function Notice({ tone = 'info', title, children }) {
+export function Notice({ tone = 'info', title, style, children }) {
   const palette = NOTICE_TONES[tone] || NOTICE_TONES.info;
   return (
-    <View style={[styles.notice, { backgroundColor: palette.bg, borderColor: palette.line }]}>
+    <View style={[styles.notice, { backgroundColor: palette.bg, borderColor: palette.line }, style]}>
       <Ionicons name={palette.icon} size={17} color={palette.fg} style={styles.noticeIcon} />
       <View style={styles.noticeContent}>
         {title ? <Text style={[styles.noticeTitle, { color: palette.fg }]}>{title}</Text> : null}
@@ -516,7 +564,6 @@ export function EmptyState({ title, message, actionLabel, onAction, icon = 'sear
         <Button
           title={actionLabel}
           onPress={onAction}
-          variant="secondary"
           style={{ marginTop: spacing.xl }}
         />
       ) : null}
@@ -585,6 +632,14 @@ const styles = StyleSheet.create({
   formSectionIcon: { width: 20, alignItems: 'flex-start', marginRight: spacing.sm, marginTop: 1 },
   formSectionTitle: { fontSize: 16, lineHeight: 22, fontFamily: fonts.semibold, color: colors.text },
   formSectionSubtitle: { fontSize: 13, lineHeight: 18, color: colors.textMuted, marginTop: 2 },
+
+  formScreen: { flex: 1, backgroundColor: colors.background },
+  footer: {
+    padding: spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+  },
 
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: -spacing.sm },
 
@@ -791,11 +846,11 @@ const styles = StyleSheet.create({
   // A section label sits closer to its own content than to the section above.
   sectionHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    marginBottom: spacing.sm,
-    marginTop: spacing.xl + spacing.xs,
+    alignItems: 'center',
+    marginBottom: spacing.md,
+    marginTop: spacing.xxl,
   },
-  sectionTitle: { fontSize: 16, lineHeight: 22, fontFamily: fonts.semibold, color: colors.text },
+  sectionTitle: { fontSize: 20, lineHeight: 26, fontFamily: fonts.displayMedium, color: colors.text },
   sectionSubtitle: { fontSize: 13, lineHeight: 18, color: colors.textMuted, marginTop: 2 },
 
   notice: {
@@ -829,7 +884,7 @@ const styles = StyleSheet.create({
   },
 
   keyValue: { flex: 1, minWidth: 96, marginBottom: spacing.md },
-  keyValueLabel: { ...typography.label, fontSize: 12, lineHeight: 16 },
+  keyValueLabel: { ...typography.caption, fontSize: 12, lineHeight: 16, color: colors.textLight },
   keyValueValue: { fontSize: 16, lineHeight: 22, fontFamily: fonts.medium, color: colors.text, marginTop: 2 },
-  keyValueFigure: { ...typography.figure },
+  keyValueFigure: { fontFamily: fonts.semibold, fontVariant: ['tabular-nums'] },
 });

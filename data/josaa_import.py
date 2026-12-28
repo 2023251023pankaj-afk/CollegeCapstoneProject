@@ -33,8 +33,13 @@ schema; run with --inspect to see what it found before committing to a merge.
 
 What it does with them
 ----------------------
-* keeps only the final round of each year, because that is the rank that
-  actually decided admission - earlier rounds are superseded
+* keeps only the last round each list appears in, because that is the rank that
+  actually decided admission - earlier rounds are superseded. Rounds are counted
+  per file: CSAB numbers its special rounds from 1 again after JoSAA's last one
+* keeps only the OPEN list. JoSAA and CSAB publish the EWS, OBC-NCL, SC, ST and
+  PwD ranks as positions in that category's own list, while the app asks for the
+  Common Rank List position, so the two cannot be compared. A source that gives
+  common ranks for every category can be imported in full with --common-ranks
 * keeps only the gender-neutral pool by default (--gender-pool female for the
   female-only lists, which are a genuinely different cutoff)
 * maps JoSAA seat types and quotas onto the dataset's vocabulary
@@ -131,6 +136,11 @@ def detect_columns(fieldnames: List[str]) -> Dict[str, str]:
 
 # JoSAA seat types -> the dataset's category buckets.
 #
+# Everything but GENERAL is only used with --common-ranks (see the docstring).
+# An SC list that closed at 800 closed at the 800th SC candidate, who may well be
+# 25,000th on the common list. Read as a common rank it would turn away nearly
+# every SC student it was meant for.
+#
 # A deliberate simplification is recorded here: JoSAA publishes a separate PwD
 # list *per category* (OPEN-PwD, OBC-NCL-PwD, SC-PwD, ...), while the
 # recommender collapses disability to a single PWD bucket - `effective_category`
@@ -160,8 +170,12 @@ DROPPED_SEAT_TYPES = {"ewspwd", "obcnclpwd", "obcpwd", "scpwd", "stpwd"}
 
 QUOTA_MAP = {
     "ai": "AI",     # all-India (IITs, IIITs, and the AI pool at NITs)
+    "allindia": "AI",
+    "": "AI",       # left blank, or no such column: a source with a single list
     "hs": "HS",     # home state
+    "homestate": "HS",
     "os": "OS",     # other than home state
+    "otherstate": "OS",
 }
 # Goa / Jammu & Kashmir / Ladakh supernumerary pools. Real, but tiny and
 # state-specific, and the dataset has no way to express them.
@@ -225,13 +239,24 @@ def branch_code(program_name: str) -> Optional[str]:
 
 STOPWORDS = {"the", "of", "and", "institute", "institutes", "national", "indian"}
 
+# Three families of institutes, many of them in the same cities, that differ only
+# in words a loose comparison ignores. Shortened first, or IIT Delhi and NIT Delhi
+# are both just "technology delhi" and one receives the other's closing ranks.
+INSTITUTE_FAMILIES = [
+    (r"(indian|international) institute of information technology", "iiit"),
+    (r"indian institute of technology", "iit"),
+    (r"national institute of technology", "nit"),
+]
+
 
 def name_key(name: str) -> str:
-    """A comparison key that survives the punctuation and word-order drift
-    between 'NIT Tiruchirappalli' and 'National Institute of Technology,
-    Tiruchirappalli'."""
-    words = re.findall(r"[a-z0-9]+", (name or "").lower())
-    return " ".join(w for w in words if w not in STOPWORDS)
+    """A comparison key that survives the drift between 'NIT Tiruchirappalli' and
+    'National Institute of Technology, Tiruchirappalli'."""
+    text = " ".join(re.findall(r"[a-z0-9]+", (name or "").lower()))
+    for full, short in INSTITUTE_FAMILIES:
+        text = re.sub(full, short, text)
+    # Repeats go too: JoSAA writes "... Information Technology (IIIT) Kota".
+    return " ".join(w for w in dict.fromkeys(text.split()) if w not in STOPWORDS)
 
 
 def build_college_index(colleges: List[Dict]) -> Dict[str, str]:
@@ -249,16 +274,20 @@ def match_college(institute: str, index: Dict[str, str]) -> Optional[str]:
     """
     Exact key match, then containment.
 
-    Containment matters because JoSAA writes out the full legal name while the
-    dataset carries a short one: the key for "IIT Bombay" is a subsequence of
-    the key for "Indian Institute of Technology Bombay" once the stopwords are
-    gone. Containment is only accepted when exactly one college matches, so an
-    ambiguous name is reported rather than guessed at.
+    Containment matters because one side often adds something: JoSAA has "Birla
+    Institute of Technology, Mesra, Ranchi" where the dataset stops at Mesra. It
+    compares whole words, so "iit delhi" is not found inside "iiit delhi", and is
+    only accepted when exactly one college matches, so an ambiguous name is
+    reported rather than guessed at.
     """
     key = name_key(institute)
+    if not key:
+        return None
     if key in index:
         return index[key]
-    hits = {cid for known, cid in index.items() if known and (known in key or key in known)}
+    padded = f" {key} "
+    hits = {cid for known, cid in index.items()
+            if known and (f" {known} " in padded or padded in f" {known} ")}
     return hits.pop() if len(hits) == 1 else None
 
 
@@ -267,16 +296,17 @@ def match_college(institute: str, index: Dict[str, str]) -> Optional[str]:
 # ---------------------------------------------------------------------------
 
 class Row:
-    __slots__ = ("year", "round", "institute", "program", "quota", "category",
-                 "gender", "closing_rank")
+    __slots__ = ("source", "year", "round", "institute", "program", "quota",
+                 "category", "gender", "closing_rank")
 
     def __init__(self, **kw):
         for slot in self.__slots__:
             setattr(self, slot, kw.get(slot))
 
 
-def read_rows(path: Path, stats: Counter, inspect_only: bool = False):
-    """Yield normalised rows, counting everything dropped and why."""
+def read_rows(path: Path, stats: Counter, inspect_only: bool = False,
+              common_ranks: bool = False):
+    """Return normalised rows, counting everything dropped and why."""
     with path.open(newline="", encoding="utf-8-sig") as fh:
         reader = csv.DictReader(fh)
         columns = detect_columns(reader.fieldnames or [])
@@ -295,12 +325,18 @@ def read_rows(path: Path, stats: Counter, inspect_only: bool = False):
             if not category:
                 stats["dropped_unknown_seat_type"] += 1
                 continue
+            if category != "GENERAL" and not common_ranks:
+                stats["dropped_category_rank"] += 1
+                continue
 
             quota_raw = _norm_value(raw.get(columns.get("quota", ""), "") if "quota" in columns else "ai")
             if quota_raw in DROPPED_QUOTAS:
                 stats["dropped_state_supernumerary_quota"] += 1
                 continue
-            quota = QUOTA_MAP.get(quota_raw, "AI")
+            quota = QUOTA_MAP.get(quota_raw)
+            if not quota:
+                stats["dropped_unknown_quota"] += 1
+                continue
 
             closing = (raw.get(columns["closing_rank"]) or "").strip()
             # JoSAA marks preparatory-list ranks with a trailing P.
@@ -319,6 +355,7 @@ def read_rows(path: Path, stats: Counter, inspect_only: bool = False):
                 continue
 
             rows.append(Row(
+                source=str(path),
                 year=str(raw.get(columns.get("year", ""), "") or "").strip()[:4],
                 round=str(raw.get(columns.get("round", ""), "") or "").strip(),
                 institute=(raw.get(columns["institute"]) or "").strip(),
@@ -333,22 +370,31 @@ def read_rows(path: Path, stats: Counter, inspect_only: bool = False):
 
 def final_round_only(rows: List[Row], stats: Counter) -> List[Row]:
     """
-    Keep the last round of each year.
+    Keep the last round in which each list appears.
 
     Earlier rounds are superseded: a seat that closed at rank 9,000 in round 1
     and 14,000 in round 5 was, in the end, available at 14,000. Ranking a
     student against round 1 would tell them they cannot get in somewhere they
     demonstrably could.
+
+    Counted for each list of each file on its own, because rounds do not line up:
+    CSAB starts from 1 again after JoSAA's last round, and in some years the IITs
+    stop a round before the NITs. One maximum for everything dropped both.
     """
     def round_num(value: str) -> int:
         digits = re.findall(r"\d+", value or "")
         return int(digits[0]) if digits else 0
 
-    last_round: Dict[str, int] = {}
-    for row in rows:
-        last_round[row.year] = max(last_round.get(row.year, 0), round_num(row.round))
+    def closing_list(row: Row) -> Tuple:
+        return (row.source, row.year, row.institute, row.program, row.quota,
+                row.category, row.gender)
 
-    kept = [r for r in rows if round_num(r.round) == last_round.get(r.year, 0)]
+    last_round: Dict[Tuple, int] = {}
+    for row in rows:
+        key = closing_list(row)
+        last_round[key] = max(last_round.get(key, 0), round_num(row.round))
+
+    kept = [r for r in rows if round_num(r.round) == last_round[closing_list(r)]]
     stats["dropped_superseded_round"] += len(rows) - len(kept)
     return kept
 
@@ -361,15 +407,26 @@ def merge(dataset: Dict, rows: List[Row], years: Optional[List[str]],
           gender_pool: str, source_label: str, stats: Counter) -> Dict:
     colleges = dataset["colleges"]
     index = build_college_index(colleges)
-    by_id = {c["college_id"]: c for c in colleges}
+    branch_names = {(c["college_id"], p["branch_code"]): strip_degree_suffix(p["branch"]).lower()
+                    for c in colleges for p in c["programs"]}
 
     # (college_id, branch_code) -> year -> quota -> category -> rank
     ranks: Dict[Tuple[str, str], Dict] = defaultdict(
         lambda: defaultdict(lambda: defaultdict(dict))
     )
     unmatched_institutes: Counter = Counter()
+    # Which programmes of the file ended up on each branch code. "Computer Science
+    # (Cyber Security)" is CSE to this script as much as plain Computer Science is.
+    sources: Dict[Tuple[str, str], set] = defaultdict(set)
 
-    for row in rows:
+    def is_exact(row: Row) -> bool:
+        cid = match_college(row.institute, index)
+        name = strip_degree_suffix(row.program).lower()
+        return branch_names.get((cid, branch_code(row.program))) == name
+
+    # Later rows overwrite earlier ones, so the programme with the dataset's own
+    # name goes last. Within each group the order of the files is kept.
+    for row in sorted(rows, key=is_exact):
         if row.gender != gender_pool:
             stats["dropped_other_gender_pool"] += 1
             continue
@@ -384,11 +441,11 @@ def merge(dataset: Dict, rows: List[Row], years: Optional[List[str]],
             continue
 
         code = branch_code(row.program)
-        if (cid, code) not in {(c["college_id"], p["branch_code"])
-                               for c in colleges for p in c["programs"]}:
+        if (cid, code) not in branch_names:
             stats["dropped_programme_not_in_dataset"] += 1
             continue
 
+        sources[(cid, code)].add(strip_degree_suffix(row.program).lower())
         ranks[(cid, code)][row.year or "unknown"][row.quota][row.category] = row.closing_rank
         stats["merged"] += 1
 
@@ -409,6 +466,7 @@ def merge(dataset: Dict, rows: List[Row], years: Optional[List[str]],
             elif program.get("closing_ranks"):
                 synthetic += 1
 
+    stats["programmes_sharing_a_branch"] = sum(len(names) > 1 for names in sources.values())
     stats["programmes_with_real_ranks"] = real
     stats["programmes_still_synthetic"] = synthetic
     dataset.setdefault("_meta", {})["closing_rank_provenance"] = {
@@ -429,16 +487,15 @@ def merge(dataset: Dict, rows: List[Row], years: Optional[List[str]],
 # ---------------------------------------------------------------------------
 # Sanity checks
 # ---------------------------------------------------------------------------
-# Reservation makes admission easier, never harder, so within one programme,
-# year and quota the general closing rank is the tightest number and every
-# reserved category sits at or above it. That ordering is a property of how
-# Indian counselling works, not of any particular file, which makes it a good
-# check on whether the import is reading the columns it thinks it is.
+# On one common rank list, reservation makes admission easier, never harder, so
+# within one programme, year and quota the general closing rank is the tightest
+# number and every reserved category sits at or above it.
 #
-# The failure this catches is the dangerous one: map the opening-rank column
-# onto closing_rank, or mis-detect the seat-type column, and you get a dataset
-# that parses cleanly, imports without error, and is quietly wrong in a way no
-# amount of staring at row counts reveals.
+# Two dangerous mistakes break that order. One is category ranks imported with
+# --common-ranks. The other is a wrong column: map the opening rank onto
+# closing_rank, or mis-detect the seat type, and you get a dataset that parses
+# cleanly, imports without error, and is quietly wrong in a way no amount of
+# staring at row counts reveals.
 
 RELAXATION_ORDER = ["GENERAL", "EWS", "OBC", "SC", "ST"]
 
@@ -450,7 +507,7 @@ def check_category_ordering(dataset: Dict, sample_limit: int = 8) -> Dict:
             for year, quotas in (program.get("closing_ranks") or {}).items():
                 for quota, cats in quotas.items():
                     general = cats.get("GENERAL")
-                    if not general:
+                    if not general or not any(cats.get(c) for c in RELAXATION_ORDER[1:]):
                         continue
                     checked += 1
                     for category in RELAXATION_ORDER[1:]:
@@ -473,7 +530,9 @@ def print_report(stats: Counter, extras: Dict) -> None:
         ("rows_read", "rows read"),
         ("dropped_pwd_subcategory", "dropped: per-category PwD list (see SEAT_TYPE_MAP)"),
         ("dropped_unknown_seat_type", "dropped: unrecognised seat type"),
+        ("dropped_category_rank", "dropped: category rank, not a common rank (see --common-ranks)"),
         ("dropped_state_supernumerary_quota", "dropped: GO/JK/LA supernumerary quota"),
+        ("dropped_unknown_quota", "dropped: unrecognised quota (see QUOTA_MAP)"),
         ("dropped_preparatory_list", "dropped: preparatory-list rank"),
         ("dropped_unparseable_rank", "dropped: rank not a number"),
         ("dropped_unmapped_branch", "dropped: branch not in the dataset vocabulary"),
@@ -503,16 +562,28 @@ def print_report(stats: Counter, extras: Dict) -> None:
             print("  real row and a synthetic one. Either mark synthetic rows in the")
             print("  interface, or restrict the dataset to the covered colleges.")
 
+    if real and stats.get("dropped_category_rank"):
+        print("\n  Those programmes now have an OPEN closing rank only. The app judges")
+        print("  EWS, OBC, SC, ST and PwD students on it too, and says so on the card,")
+        print("  so it will not show them the seats that only their category opens up.")
+
+    shared = stats.get("programmes_sharing_a_branch", 0)
+    if shared:
+        print(f"\n  {shared:,} programmes got rows from more than one course in the file, such")
+        print("  as Computer Science and Computer Science (Cyber Security). The course")
+        print("  with the dataset's own name was used, or the last one if none had it.")
+
     check = extras.get("ordering_check") or {}
     if check.get("checked"):
         bad = len(check["violations"])
         if bad:
             print(f"\n  SANITY CHECK FAILED: {bad:,} of {check['checked']:,} "
                   f"(programme, year, quota) groups in the output dataset have a")
-            print("  reserved category closing")
-            print("  TIGHTER than general, which reservation cannot produce. The usual")
-            print("  cause is a column mapped wrongly - opening rank read as closing")
-            print("  rank, or the seat-type column mis-detected. Run --inspect and check.")
+            print("  reserved category closing TIGHTER than general, which cannot happen")
+            print("  on a common rank list. Either the file holds category ranks, as")
+            print("  JoSAA's and CSAB's do (drop --common-ranks), or a column was mapped")
+            print("  wrongly - opening rank read as closing rank is the classic. Run")
+            print("  --inspect and check.")
             for line in check["sample"]:
                 print(f"    {line}")
         else:
@@ -534,7 +605,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Import real JoSAA/CSAB closing ranks into the dataset.")
     parser.add_argument("--ranks", action="append", type=Path, default=[],
-                        help="closing-rank CSV; repeat for JoSAA + CSAB")
+                        help="closing-rank CSV; repeat for JoSAA + CSAB, latest last, "
+                             "because a later file overrides an earlier one")
     parser.add_argument("--inspect", type=Path,
                         help="show the detected columns for a file and exit")
     parser.add_argument("--dataset", type=Path, default=HERE / "colleges.sample.json")
@@ -544,6 +616,10 @@ def main() -> int:
     parser.add_argument("--gender-pool", choices=["neutral", "female"], default="neutral")
     parser.add_argument("--all-rounds", action="store_true",
                         help="keep every round instead of only the final one")
+    parser.add_argument("--common-ranks", action="store_true",
+                        help="the files give every category's closing rank on the common "
+                             "rank list, so import the reserved categories too. Not true "
+                             "of JoSAA or CSAB, which publish category ranks")
     parser.add_argument("--source", default=None, help="provenance label")
     parser.add_argument("--dry-run", action="store_true",
                         help="report coverage without writing the dataset")
@@ -569,7 +645,7 @@ def main() -> int:
     for path in args.ranks:
         if not path.exists():
             raise ImportError_(f"no such file: {path}")
-        _, file_rows = read_rows(path, stats)
+        _, file_rows = read_rows(path, stats, common_ranks=args.common_ranks)
         rows.extend(file_rows)
 
     if not args.all_rounds:

@@ -12,15 +12,27 @@ const { distanceFromHome } = require('../utils/geo');
  */
 
 const CATEGORY_ORDER = ['GENERAL', 'EWS', 'OBC', 'SC', 'ST', 'PWD'];
+// Row labels are read by students, so the two shouted codes are written out.
+const CATEGORY_NAMES = { GENERAL: 'General', PWD: 'PwD' };
 
-function latestClosingRanks(program) {
+/**
+ * The newest year's closing ranks, from the list this student is judged on.
+ *
+ * NITs and state colleges keep separate lists for home-state and other-state
+ * students, and the two can be thousands of ranks apart. This is the rule the
+ * recommender uses (`resolve_quota` in features.py), so the table agrees with
+ * the cards.
+ */
+function latestClosingRanks(program, { collegeState, domicileState } = {}) {
   const ranks = program.closingRanks || program.closing_ranks || {};
   const years = Object.keys(ranks).sort().reverse();
   if (!years.length) return { year: null, byCategory: {} };
 
   const year = years[0];
   const byQuota = ranks[year] || {};
-  const quota = byQuota.AI ? 'AI' : Object.keys(byQuota)[0];
+  const tidy = (state) => String(state || '').trim().toLowerCase();
+  const own = tidy(domicileState) && tidy(domicileState) === tidy(collegeState) ? 'HS' : 'OS';
+  const quota = ['AI', own, ...Object.keys(byQuota)].find((name) => byQuota[name]);
   return { year, quota, byCategory: byQuota[quota] || {} };
 }
 
@@ -99,11 +111,23 @@ function admissionRoute(college, program) {
   }
 }
 
+/** How to read the closing ranks in the table, or null when it has none. */
+function quotaNote(rankExams, domicileState) {
+  if (!rankExams.size) return null;
+  const list = domicileState
+    ? `Closing ranks are from the list you fall under as a student from ${domicileState}.`
+    : 'Where a college keeps separate lists, the closing ranks are for students from other states.';
+  return rankExams.size > 1
+    ? `${list} They come from different entrance exams, so do not read one against another.`
+    : list;
+}
+
 /**
  * @param {Array<{college: object, program: object}>} entries
  * @param {{lat:number, lon:number}} [home] student's home coordinates
+ * @param {string} [domicileState] decides which quota's closing ranks apply
  */
-function buildComparison(entries, home = null) {
+function buildComparison(entries, home = null, domicileState = null) {
   const columns = entries.map(({ college, program }) => ({
     programId: program.programId || program.program_id,
     collegeId: college.collegeId,
@@ -111,6 +135,7 @@ function buildComparison(entries, home = null) {
     shortName: college.shortName || college.name,
     branch: program.branch,
     branchCode: program.branchCode,
+    branchShort: program.branchShort,
     degree: program.degree,
     city: college.city,
     state: college.state,
@@ -120,7 +145,13 @@ function buildComparison(entries, home = null) {
   const placement = entries.map(({ college }) => college.placement || {});
   const accreditation = entries.map(({ college }) => college.accreditation || {});
   const environments = entries.map(({ college }) => college.environment || {});
-  const cutoffs = entries.map(({ program }) => latestClosingRanks(program));
+  const cutoffs = entries.map(({ college, program }) =>
+    latestClosingRanks(program, { collegeState: college.state, domicileState }));
+  const rankExams = new Set(
+    entries
+      .filter((_, index) => cutoffs[index].year)
+      .map(({ college, program }) => program.admission?.exam || college.exam)
+  );
 
   const rows = [
     row('type', 'Institute type', 'text', null, entries.map(({ college }) => college.type)),
@@ -159,7 +190,9 @@ function buildComparison(entries, home = null) {
     rows.splice(2, 0, row('distance', 'Distance from home', 'km', 'lower', distances));
   }
 
-  // One cutoff row per category actually present in the data.
+  // One cutoff row per category actually present in the data. These have no
+  // winner: a lower closing rank means a college is harder to get into, which is
+  // not better for the student, and ranks from two exams are different scales.
   const presentCategories = CATEGORY_ORDER.filter((category) =>
     cutoffs.some((cutoff) => cutoff.byCategory && cutoff.byCategory[category] !== undefined)
   );
@@ -167,9 +200,9 @@ function buildComparison(entries, home = null) {
     rows.push(
       row(
         `cutoff_${category}`,
-        `Closing rank (${category})`,
+        `Closing rank (${CATEGORY_NAMES[category] || category})`,
         'rank',
-        'lower',
+        null,
         cutoffs.map((cutoff) => cutoff.byCategory[category] ?? null)
       )
     );
@@ -179,9 +212,7 @@ function buildComparison(entries, home = null) {
     columns,
     rows,
     cutoffYear: cutoffs.find((c) => c.year)?.year || null,
-    quotaNote:
-      'Closing ranks shown are for the quota stored in the dataset; your own quota ' +
-      'depends on your domicile state.',
+    quotaNote: quotaNote(rankExams, domicileState),
   };
 }
 

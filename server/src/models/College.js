@@ -47,7 +47,7 @@ const programSchema = new Schema(
 const collegeSchema = new Schema(
   {
     collegeId: { type: String, required: true, unique: true, index: true },
-    name: { type: String, required: true, index: 'text' },
+    name: { type: String, required: true, index: true },
     shortName: { type: String, index: true },
 
     type: { type: String, enum: ['Government', 'Private', 'Deemed'], index: true },
@@ -125,7 +125,5 @@ const collegeSchema = new Schema(
   },
   { timestamps: true }
 );
-
-collegeSchema.index({ name: 'text', shortName: 'text', city: 'text', state: 'text' });
 
 module.exports = mongoose.model('College', collegeSchema);

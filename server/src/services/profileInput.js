@@ -15,7 +15,8 @@ const {
  *
  * Only keys actually present in the body are returned, so the same endpoint
  * serves "save step 2 of onboarding" and "change one slider" without wiping
- * the fields the request did not mention.
+ * the fields the request did not mention. An optional field sent as null is
+ * present: it means the student cleared it.
  */
 
 const CATEGORIES = ['GENERAL', 'EWS', 'OBC', 'SC', 'ST'];
@@ -46,6 +47,12 @@ function titleCaseMatch(values, allowed, field) {
   });
 }
 
+/** Copy one optional field across, keeping "cleared" (null) apart from "not mentioned". */
+function take(out, body, key, parsed) {
+  if (body[key] === null) out[key] = null;
+  else if (parsed !== undefined) out[key] = parsed;
+}
+
 function parseExams(input) {
   if (input === undefined || input === null) return undefined;
   if (typeof input !== 'object' || Array.isArray(input)) {
@@ -72,7 +79,10 @@ function parseExams(input) {
     const parsed = {};
     const rank = toNumber(entry.rank, { min: 1, max: 5000000, field: `${exam}.rank` });
     const percentile = toNumber(entry.percentile, { min: 0, max: 100, field: `${exam}.percentile` });
-    const score = toNumber(entry.score, { field: `${exam}.score` });
+    // Only CUET is judged on its score, and five papers of 250 is the most it can
+    // be. A slip of the finger beyond that would make every CUET course look safe.
+    const scoreRange = exam === 'CUET_UG' ? { min: 0, max: 1250 } : {};
+    const score = toNumber(entry.score, { ...scoreRange, field: `${exam}.score` });
 
     if (rank !== undefined) parsed.rank = Math.round(rank);
     if (percentile !== undefined) parsed.percentile = percentile;
@@ -86,10 +96,8 @@ function parseExams(input) {
 function parseProfile(body = {}) {
   const profile = {};
 
-  const marks10 = toNumber(body.marks10, { min: 0, max: 100, field: 'marks10' });
-  const marks12 = toNumber(body.marks12, { min: 0, max: 100, field: 'marks12' });
-  if (marks10 !== undefined) profile.marks10 = marks10;
-  if (marks12 !== undefined) profile.marks12 = marks12;
+  take(profile, body, 'marks10', toNumber(body.marks10, { min: 0, max: 100, field: 'marks10' }));
+  take(profile, body, 'marks12', toNumber(body.marks12, { min: 0, max: 100, field: 'marks12' }));
 
   const exams = parseExams(body.exams);
   if (exams !== undefined) profile.exams = exams;
@@ -100,11 +108,8 @@ function parseProfile(body = {}) {
   const pwd = toBoolean(body.pwd);
   if (pwd !== undefined) profile.pwd = pwd;
 
-  const gender = oneOf(body.gender, GENDERS, { field: 'gender' });
-  if (gender !== undefined) profile.gender = gender;
-
-  const domicileState = cleanString(body.domicileState, { maxLength: 60 });
-  if (domicileState !== undefined) profile.domicileState = domicileState;
+  take(profile, body, 'gender', oneOf(body.gender, GENDERS, { field: 'gender' }));
+  take(profile, body, 'domicileState', cleanString(body.domicileState, { maxLength: 60 }));
 
   if (body.home !== undefined && body.home !== null) {
     const home = {};
@@ -120,8 +125,8 @@ function parseProfile(body = {}) {
     if (Object.keys(home).length) profile.home = home;
   }
 
-  const income = toNumber(body.familyIncomeLpa, { min: 0, max: 10000, field: 'familyIncomeLpa' });
-  if (income !== undefined) profile.familyIncomeLpa = income;
+  take(profile, body, 'familyIncomeLpa',
+    toNumber(body.familyIncomeLpa, { min: 0, max: 10000, field: 'familyIncomeLpa' }));
 
   return profile;
 }
@@ -144,11 +149,11 @@ function parsePreferences(body = {}) {
   const preferredStates = toStringArray(body.preferredStates);
   if (preferredStates !== undefined) preferences.preferredStates = preferredStates;
 
+  // For these two, null is an answer: "no limit" and "anywhere".
   const maxFee = toNumber(body.maxAnnualFeeInr, { min: 0, max: 100000000, field: 'maxAnnualFeeInr' });
-  if (maxFee !== undefined) preferences.maxAnnualFeeInr = maxFee;
-
-  const maxDistance = toNumber(body.maxDistanceKm, { min: 1, max: 20000, field: 'maxDistanceKm' });
-  if (maxDistance !== undefined) preferences.maxDistanceKm = maxDistance;
+  take(preferences, body, 'maxAnnualFeeInr', maxFee === undefined ? undefined : Math.round(maxFee));
+  take(preferences, body, 'maxDistanceKm',
+    toNumber(body.maxDistanceKm, { min: 1, max: 20000, field: 'maxDistanceKm' }));
 
   const hostelRequired = toBoolean(body.hostelRequired);
   if (hostelRequired !== undefined) preferences.hostelRequired = hostelRequired;

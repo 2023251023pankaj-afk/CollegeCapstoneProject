@@ -59,7 +59,7 @@ export default function FactorBars({ factors, weights, compact = false }) {
 const styles = StyleSheet.create({
   container: { marginTop: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm },
-  label: { ...typography.caption, width: 118, color: colors.textMuted },
+  label: { ...typography.caption, width: 132, marginRight: spacing.sm, color: colors.textMuted },
   labelCompact: { width: 100, fontSize: 12 },
   track: {
     flex: 1,

@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from './createStore';
+import { useShortlist } from './useShortlist';
 
 import { STORAGE_KEYS } from '../config';
-import { hydrateBaseUrl, setAuthToken } from '../api/client';
+import { hydrateBaseUrl, setAuthToken, setUnauthorizedHandler } from '../api/client';
 import { auth as authApi, profile as profileApi } from '../api/endpoints';
 
 /**
@@ -33,33 +34,45 @@ export const useAuth = create((set, get) => ({
   /** Called once at start-up. */
   async restore() {
     await hydrateBaseUrl();
+    let token = null;
+    let cachedUser = null;
     try {
-      const [token, cachedUser] = await Promise.all([
+      let stored;
+      [token, stored] = await Promise.all([
         AsyncStorage.getItem(STORAGE_KEYS.token),
         AsyncStorage.getItem(STORAGE_KEYS.user),
       ]);
-
-      if (!token) {
-        set({ status: 'signedOut', token: null, user: null });
-        return;
-      }
-
-      setAuthToken(token);
-      // Show the cached user immediately, then confirm with the server. If the
-      // token has expired the refresh fails and we fall back to signed out.
-      set({ token, user: cachedUser ? JSON.parse(cachedUser) : null, status: 'signedIn' });
-
-      try {
-        const { user } = await authApi.me();
-        await AsyncStorage.setItem(STORAGE_KEYS.user, JSON.stringify(user));
-        set({ user });
-      } catch (error) {
-        if (error.isAuthError) await get().signOut();
-        // A network error keeps the cached session: offline should not sign
-        // the student out of their own shortlist.
-      }
+      cachedUser = JSON.parse(stored);
     } catch {
+      /* an unreadable copy is no loss: the server has the real one */
+    }
+
+    if (!token) {
       set({ status: 'signedOut', token: null, user: null });
+      return;
+    }
+
+    setAuthToken(token);
+    // Show the cached user immediately, then confirm with the server. Without a
+    // copy, wait: an unknown user looks the same as one who never finished
+    // onboarding, and would be sent through all four steps again.
+    set({ token, user: cachedUser, status: cachedUser ? 'signedIn' : 'loading' });
+
+    const { profileVersion } = get();
+    try {
+      const { user } = await authApi.me();
+      // Signed out, or saved a newer profile, while this was on its way.
+      if (get().token !== token || get().profileVersion !== profileVersion) return;
+      set({ user, status: 'signedIn' });
+      await AsyncStorage.setItem(STORAGE_KEYS.user, JSON.stringify(user));
+    } catch (error) {
+      // An expired token has already signed the student out (see the handler
+      // below). Any other failure keeps the cached session: offline should not
+      // sign them out of their own shortlist.
+      if (get().token === token && get().status === 'loading') {
+        setAuthToken(null);
+        set({ status: 'signedOut', token: null, error: error.message });
+      }
     }
   },
 
@@ -86,14 +99,16 @@ export const useAuth = create((set, get) => ({
     return user;
   },
 
-  async signOut() {
+  /** `reason` is shown on the welcome screen when the student did not ask for this. */
+  async signOut(reason = null) {
     setAuthToken(null);
+    useShortlist.getState().clear();
+    set({ status: 'signedOut', token: null, user: null, error: reason });
     await AsyncStorage.multiRemove([
       STORAGE_KEYS.token,
       STORAGE_KEYS.user,
       STORAGE_KEYS.lastResults,
     ]);
-    set({ status: 'signedOut', token: null, user: null });
   },
 
   /** Partial profile save - used by every onboarding step and the sliders. */
@@ -116,3 +131,9 @@ export const useAuth = create((set, get) => ({
     return Object.values(exams).some((entry) => entry && entry.rank);
   },
 }));
+
+// A token lasts a limited time. Without this the app stayed "signed in" and
+// every screen failed with an error that no retry could clear.
+setUnauthorizedHandler(() => {
+  useAuth.getState().signOut('Your session has ended. Please sign in again.');
+});

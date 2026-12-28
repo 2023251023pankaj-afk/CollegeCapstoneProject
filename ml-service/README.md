@@ -26,8 +26,8 @@ python3 -m unittest discover -s tests -t .      # no extra dependencies
 pytest                                          # same suite, if pytest is installed
 ```
 
-100 tests cover the feature maths, the eligibility rules, ranking behaviour and
-every HTTP endpoint.
+220 tests cover the feature maths, the eligibility rules, ranking behaviour and
+every HTTP endpoint. They also cover the JoSAA importer in `../data`.
 
 ## Tune K
 
@@ -78,11 +78,16 @@ and `.csv`. See `docs/KNN_DESIGN.md` for how to read the output.
 }
 ```
 
-Every field is optional. A request with an empty profile still returns results -
-the service falls back to preference-only ranking and says so in `meta.notes`,
-which is what a class-11 student exploring options before any exam gets.
+Every field is optional. A request with no exam rank still returns results: the
+courses that admit on class 12 marks or directly. Courses that admit only on a
+rank or a CUET score are left out, and `meta.notes` says so and names what would
+bring them back. `meta.filtered_out` counts every course removed, by reason.
 
-Each result carries `match_score` (0-100), `rank_status` (Safe / Match / Reach),
+A `STATE_CET` rank counts only for colleges in `domicile_state`, because each
+state runs its own exam. Elsewhere the JEE Main rank is used.
+
+Each result carries `match_score` (0-100), `rank_status` (Safe / Match / Reach,
+Open for direct admission, Unknown when there is nothing to judge it on),
 the six-factor `factors` breakdown that produced the score, `why` (the reasons
 it ranked well) and `tradeoff` (its biggest weakness).
 
@@ -106,7 +111,7 @@ tests/             unittest suite (also runs under pytest)
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `COLLEGES_DATA_PATH` | `../data/colleges.sample.json` | Dataset to serve. Point at `data/colleges.json` after a CSV import. |
-| `ML_HOST` / `ML_PORT` | `0.0.0.0` / `8000` | Bind address |
+| `ML_HOST` / `ML_PORT` | `127.0.0.1` / `8000` | Bind address. The service has no login, so it listens on this machine only; set `ML_HOST=0.0.0.0` if the Node API runs on another one |
 | `DEFAULT_K` | `10` | Default result count |
 | `REACH_MARGIN` | `0.10` | How far past last year's closing rank still counts as a reach |
 | `DISTANCE_REFERENCE_KM` | `2000` | Distance that scores 0 when the student sets no limit |
@@ -114,7 +119,10 @@ tests/             unittest suite (also runs under pytest)
 
 ## A note on the data
 
-The bundled dataset uses real institution names and locations with **synthetic
-placeholder numbers** for cutoffs, fees, placements and ratings. It exists so
-the engine can be built and demonstrated. Import official JoSAA / CSAB / MCC /
-state-CET data with `data/ingest_csv.py` before treating any output as advice.
+The bundled dataset uses real institution names and locations, real campus
+ratings for 61 colleges and real fees for 235 courses. Cutoffs, seats, placements,
+rankings and everything else are **synthetic placeholder numbers**. It exists so
+the engine can be built and demonstrated. Before treating any output as advice,
+import official JoSAA / CSAB / MCC / state-CET data with `data/ingest_csv.py`, or
+only the closing ranks with `data/josaa_import.py`, and restart this service: it
+reads the dataset once, when it starts.

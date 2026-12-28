@@ -315,13 +315,15 @@ INSTITUTIONS = [
          quota_scheme="AI", family="iiit", female_supernumerary=True),
 
     # ---------------- GFTIs / state government engineering ----------------
+    # Delhi has no engineering CET: DTU and NSUT admit on the JEE Main common
+    # rank through JAC Delhi, with 85% of seats for the Delhi region.
     inst(id="dtu-delhi", name="Delhi Technological University", short="DTU Delhi",
          type="Government", city="New Delhi", state="Delhi", lat=28.7500, lon=77.1170,
-         exam="STATE_CET", tier=1, est=1941, nirf=29, naac="A+",
+         exam="JEE_MAIN", tier=1, est=1941, nirf=29, naac="A+",
          quota_scheme="STATE", family="gfti"),
     inst(id="nsut-delhi", name="Netaji Subhas University of Technology", short="NSUT Delhi",
          type="Government", city="New Delhi", state="Delhi", lat=28.6100, lon=77.0370,
-         exam="STATE_CET", tier=2, est=1983, nirf=58, naac="A",
+         exam="JEE_MAIN", tier=2, est=1983, nirf=58, naac="A",
          quota_scheme="STATE", family="gfti"),
     inst(id="bit-mesra", name="Birla Institute of Technology, Mesra", short="BIT Mesra",
          type="Deemed", city="Ranchi", state="Jharkhand", lat=23.4120, lon=85.4400,
@@ -723,6 +725,8 @@ def main() -> None:
             "admission_channels": {
                 "EXAM_RANK": "Seat allocated on an entrance-exam rank against a category- "
                              "and quota-wise closing rank (JoSAA/CSAB, MCC, state CET).",
+                "EXAM_SCORE": "Seat allocated on an entrance-exam merit score against the "
+                              "score that closed allocation (CUET-UG).",
                 "MERIT_12": "Seat allocated from a class-12 merit list against a published "
                             "percentage cutoff per category.",
                 "DIRECT": "Open admission above a minimum class-12 eligibility percentage; "

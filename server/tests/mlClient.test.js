@@ -2,8 +2,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const http = require('node:http');
 
-const { normaliseRecommendation, normaliseMeta } = require('../src/services/mlClient');
+const config = require('../src/config');
+const { normaliseRecommendation, normaliseMeta, similar } = require('../src/services/mlClient');
 
 const mlResult = {
   program_id: 'nit-trichy--cse',
@@ -178,4 +180,55 @@ test('a rank-based result still reports no merit cutoff', () => {
   const out = normaliseRecommendation(mlResult);
   assert.equal(out.cutoffPercent12, undefined);
   assert.ok(out.closingRank);
+});
+
+// ---------------------------------------------------------------------------
+// Failures of the service itself
+// ---------------------------------------------------------------------------
+
+/** Run `check` against a stand-in for the Python service. */
+async function withService(handler, check) {
+  const server = http.createServer(handler);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const saved = { url: config.mlServiceUrl, timeout: config.mlTimeoutMs };
+  config.mlServiceUrl = `http://127.0.0.1:${server.address().port}`;
+  config.mlTimeoutMs = 200;
+  try {
+    await check();
+  } finally {
+    config.mlServiceUrl = saved.url;
+    config.mlTimeoutMs = saved.timeout;
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+test('a service that answers and then stalls still times out', async () => {
+  const stall = (req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.write('{"neighbours": [');
+  };
+  await withService(stall, async () => {
+    const outcome = await Promise.race([
+      similar('x', 5).then(() => 'answered', (error) => error),
+      new Promise((resolve) => { setTimeout(() => resolve('still waiting'), 2000).unref(); }),
+    ]);
+    assert.equal(outcome.status, 503, `expected a timeout, got: ${outcome}`);
+    assert.match(outcome.message, /did not respond within 200ms/);
+  });
+});
+
+test('an unknown course is a 404 and a broken service a 502', async () => {
+  const answer = (status) => (req, res) => {
+    res.writeHead(status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'nope' }));
+  };
+  for (const [from, to] of [[404, 404], [422, 422], [500, 502]]) {
+    await withService(answer(from), () =>
+      assert.rejects(similar('x', 5), (error) => error.status === to && error.message === 'nope'));
+  }
+});
+
+test('the readable course name reaches the app', () => {
+  assert.equal(normaliseRecommendation({ program_id: 'x', branch_short: 'Economics' }).branchShort, 'Economics');
 });

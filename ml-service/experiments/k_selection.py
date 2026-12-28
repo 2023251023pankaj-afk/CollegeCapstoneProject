@@ -41,7 +41,7 @@ Re-run this after importing official JoSAA/MCC data to get meaningful figures.
 
 Usage:
     python3 experiments/k_selection.py
-    python3 experiments/k_selection.py --students 300 --seed 11
+    python3 experiments/k_selection.py --students 800 --seed 11
 """
 
 from __future__ import annotations
@@ -92,7 +92,10 @@ def weighted_choice(rng: random.Random, options):
 def make_students(rng: random.Random, dataset, n: int):
     """Synthetic but plausible student profiles, anchored to real campus locations."""
     colleges = dataset.colleges
-    branch_codes = [b["code"] for b in dataset.branches() if b["code"] not in ("MBBS", "BDS")]
+    # Every non-medical student here is an engineering applicant, so the branches
+    # they ask for have to be engineering ones. Drawing from all 33 codes left
+    # most of them asking for a B.Com inside an engineering search, and dropped.
+    branch_codes = [b["code"] for b in dataset.branches() if "Engineering" in b["streams"]]
     students = []
 
     for _ in range(n):
@@ -159,7 +162,8 @@ def relevance_set(recommender: Recommender, request: RecommendRequest):
     for candidate, quality in zip(candidates, qualities):
         if candidate["status"] not in ("Safe", "Match"):
             continue
-        if budget and candidate["annual_fee_inr"] > budget:
+        # The cost the recommender itself compares, hostel included if needed.
+        if budget and candidate["first_year_cost_inr"] > budget:
             continue
         if max_distance and candidate["distance_km"] and candidate["distance_km"] > max_distance:
             continue
@@ -225,7 +229,7 @@ def run(students, recommender: Recommender, max_k: int):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Sweep K for the weighted-KNN recommender.")
-    parser.add_argument("--students", type=int, default=200)
+    parser.add_argument("--students", type=int, default=400)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--out", type=Path, default=Path(__file__).resolve().parent)
     args = parser.parse_args()
@@ -262,7 +266,7 @@ def main() -> None:
     header = (f"{'K':>3}  {'n':>4}  {'precision@K':>11}  {'recall@K':>9}  {'F1@K':>6}  "
               f"{'mean score':>10}  {'diversity':>9}  {'uniq colleges':>13}")
     print(f"\nK-selection sweep - {evaluated} students evaluated, {skipped} skipped "
-          f"(fewer than {min(K_VALUES)} eligible programmes)")
+          f"(fewer than {min(K_VALUES)} eligible programmes, or none a counsellor would shortlist)")
     print(f"dataset: {dataset.college_count} colleges / {dataset.program_count} programmes\n")
     print(header)
     print("-" * len(header))
@@ -300,7 +304,8 @@ def main() -> None:
     lines = [
         "# K-selection results",
         "",
-        f"- students evaluated: **{evaluated}** (seed {args.seed})",
+        f"- students evaluated: **{evaluated}** of {args.students} generated (seed {args.seed}); the "
+        f"rest had fewer than {min(K_VALUES)} eligible programmes, or none a counsellor would shortlist",
         f"- dataset: {dataset.college_count} colleges / {dataset.program_count} programmes",
         f"- K maximising F1@K: **{best['k']}** (F1 = {best['f1_at_k']:.3f})",
         f"- median relevance-set size: **{median_relevant:.0f}** programmes per student",

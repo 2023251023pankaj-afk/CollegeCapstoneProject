@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import {
   Image,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,7 +9,7 @@ import {
 import { Text } from '../components/Typography';
 import { Ionicons } from '@expo/vector-icons';
 
-import { Button, Field, Notice } from '../components/ui';
+import { Button, Field, FormScreen, Notice, useBottomPadding } from '../components/ui';
 import { getBaseUrl, setBaseUrl } from '../api/client';
 import { system } from '../api/endpoints';
 import { colors, radius, spacing, typography, fonts } from '../theme';
@@ -19,6 +17,7 @@ import { useAuth } from '../store/useAuth';
 
 export default function LoginScreen({ navigation }) {
   const signIn = useAuth((state) => state.signIn);
+  const bottomPadding = useBottomPadding();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -59,11 +58,8 @@ export default function LoginScreen({ navigation }) {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <FormScreen>
+      <ScrollView contentContainerStyle={[styles.content, bottomPadding]} keyboardShouldPersistTaps="handled">
         <View style={styles.hero}>
           <Image
             source={require('../../assets/mark-green.png')}
@@ -110,7 +106,12 @@ export default function LoginScreen({ navigation }) {
           should ever need, so they stay collapsed behind a quiet link at the
           bottom rather than competing with the sign-in form.
         */}
-        <Pressable onPress={() => setShowServer((value) => !value)} style={styles.serverToggle}>
+        <Pressable
+          onPress={() => setShowServer((value) => !value)}
+          accessibilityRole="button"
+          accessibilityLabel={showServer ? 'Hide server settings' : 'Server settings'}
+          style={styles.serverToggle}
+        >
           <Ionicons
             name={showServer ? 'chevron-up' : 'settings-outline'}
             size={13}
@@ -143,17 +144,16 @@ export default function LoginScreen({ navigation }) {
           </View>
         ) : null}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </FormScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, paddingTop: spacing.xxl, paddingBottom: spacing.xxl },
 
   hero: { alignItems: 'center', marginBottom: spacing.xl },
   mark: { width: 60, height: 60, marginBottom: spacing.lg },
-  title: { ...typography.title },
+  title: { ...typography.title, textAlign: 'center' },
   subtitle: { ...typography.bodyMuted, marginTop: spacing.xs, textAlign: 'center' },
 
   card: {

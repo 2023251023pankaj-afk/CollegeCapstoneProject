@@ -4,7 +4,7 @@ import { Text } from '../../components/Typography';
 
 import OnboardingHeader from '../../components/OnboardingHeader';
 import PrioritySlider from '../../components/PrioritySlider';
-import { Button, Chip, ChipRow, FormSection, Notice } from '../../components/ui';
+import { Button, Chip, ChipRow, Footer, FormSection, Notice } from '../../components/ui';
 import { FACTORS } from '../../config';
 import { colors, spacing, typography } from '../../theme';
 import { useAuth } from '../../store/useAuth';
@@ -154,7 +154,7 @@ export default function PrioritiesScreen({ navigation, route }) {
         view: by the time you press "See my colleges" you are scrolled to the
         bottom, and a message up there would never be seen.
       */}
-      <View style={styles.footer}>
+      <Footer>
         {error ? <Notice tone="danger">{error}</Notice> : null}
 
         {missing.length ? (
@@ -183,7 +183,7 @@ export default function PrioritiesScreen({ navigation, route }) {
           onPress={handleFinish}
           loading={busy}
         />
-      </View>
+      </Footer>
     </View>
   );
 }
@@ -194,11 +194,4 @@ const styles = StyleSheet.create({
   missingText: { ...typography.caption, color: colors.warning, fontSize: 14, lineHeight: 20 },
   missingActions: { marginTop: spacing.md },
   missingButton: { minHeight: 44 },
-  footer: {
-    padding: spacing.lg,
-    paddingBottom: spacing.xl,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface,
-  },
 });

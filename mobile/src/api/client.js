@@ -9,6 +9,7 @@ import { DEFAULT_API_BASE_URL, STORAGE_KEYS } from '../config';
 
 let baseUrl = DEFAULT_API_BASE_URL;
 let authToken = null;
+let onUnauthorized = null;
 
 export class ApiError extends Error {
   constructor(message, status, details) {
@@ -31,12 +32,17 @@ export function setAuthToken(token) {
   authToken = token || null;
 }
 
+/** Called when the server turns down the token the app is signed in with. */
+export function setUnauthorizedHandler(handler) {
+  onUnauthorized = handler;
+}
+
 export function getBaseUrl() {
   return baseUrl;
 }
 
 export async function setBaseUrl(url) {
-  baseUrl = (url || DEFAULT_API_BASE_URL).replace(/\/$/, '');
+  baseUrl = (url?.trim() || DEFAULT_API_BASE_URL).replace(/\/$/, '');
   await AsyncStorage.setItem(STORAGE_KEYS.apiBaseUrl, baseUrl);
 }
 
@@ -55,9 +61,10 @@ async function request(path, { method = 'GET', body, timeoutMs = 15000, auth = t
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
+  const sentToken = auth ? authToken : null;
   const headers = { Accept: 'application/json' };
   if (body) headers['Content-Type'] = 'application/json';
-  if (auth && authToken) headers.Authorization = `Bearer ${authToken}`;
+  if (sentToken) headers.Authorization = `Bearer ${sentToken}`;
 
   let response;
   try {
@@ -91,6 +98,9 @@ async function request(path, { method = 'GET', body, timeoutMs = 15000, auth = t
   }
 
   if (!response.ok) {
+    // Only for the token still in use: a late reply to an earlier session must
+    // not sign out whoever has signed in since.
+    if (response.status === 401 && sentToken && sentToken === authToken) onUnauthorized?.();
     throw new ApiError(
       payload?.error || `Request failed (${response.status})`,
       response.status,

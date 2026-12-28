@@ -14,6 +14,15 @@ if (Platform.OS !== 'web') {
   WebView = require('react-native-webview').WebView;
 }
 
+/** The figure's own colours, swapped for the ones that read on the slip. */
+const onDeepHtml = trayHtml
+  .replace(/#FEFDFA/g, colors.deep) // plate
+  .replace(/#007948/g, colors.marigold) // courses the rank reaches
+  .replace(/#26342F/g, colors.onDeep) // edges
+  .replace(/#4F5F58/g, colors.onDeepMuted)
+  .replace(/#C9CEC3/g, '#3F7560')
+  .replace(/#0C1C16/g, colors.onDeep); // the count
+
 export default function HairlineTray({ height = 220, label }) {
   return (
     <View
@@ -24,13 +33,13 @@ export default function HairlineTray({ height = 220, label }) {
     >
       {Platform.OS === 'web' ? (
         React.createElement('iframe', {
-          srcDoc: trayHtml,
+          srcDoc: onDeepHtml,
           title: label,
-          style: { border: 0, width: '100%', height: '100%', background: colors.surface },
+          style: { border: 0, width: '100%', height: '100%', background: colors.deep },
         })
       ) : (
         <WebView
-          source={{ html: trayHtml }}
+          source={{ html: onDeepHtml }}
           originWhitelist={['*']}
           scrollEnabled={false}
           bounces={false}
@@ -44,6 +53,6 @@ export default function HairlineTray({ height = 220, label }) {
 }
 
 const styles = StyleSheet.create({
-  plate: { overflow: 'hidden', backgroundColor: colors.surface },
-  web: { flex: 1, backgroundColor: colors.surface },
+  plate: { overflow: 'hidden', backgroundColor: colors.deep },
+  web: { flex: 1, backgroundColor: colors.deep },
 });

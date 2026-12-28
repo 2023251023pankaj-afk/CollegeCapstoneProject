@@ -1,10 +1,14 @@
 import React from 'react';
-import { Image, SafeAreaView, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/Typography';
 
-import { Button, Notice } from '../components/ui';
+import { Button, Footer, Notice } from '../components/ui';
 import HairlineTray from '../components/HairlineTray';
-import { colors, fonts, radius, spacing } from '../theme';
+import { colors, fonts, spacing } from '../theme';
+import { useAuth } from '../store/useAuth';
 
 /**
  * The launch screen makes the claim first - colleges you can actually get
@@ -34,55 +38,74 @@ const STEPS = [
 ];
 
 export default function WelcomeScreen({ navigation }) {
+  // Set when the app signed the student out, not when they asked to.
+  const signedOutReason = useAuth((state) => state.error);
+
+  const { top } = useSafeAreaInsets();
+  // The top of this screen is dark, so the clock has to be light, but only here.
+  const isFocused = useIsFocused();
+
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.markRow}>
-          <Image
-            source={require('../../assets/mark-green.png')}
-            style={styles.mark}
-            resizeMode="contain"
-            accessibilityLabel="FindYourCollege"
-          />
-          <Text style={styles.wordmark}>FindYourCollege</Text>
-        </View>
+    <View style={styles.container}>
+      {isFocused ? <StatusBar style="light" /> : null}
+      <ScrollView bounces={false} overScrollMode="never">
+        <View style={[styles.top, { paddingTop: top + spacing.xl }]}>
+          <View style={styles.markRow}>
+            <Image
+              source={require('../../assets/mark-white.png')}
+              style={styles.mark}
+              resizeMode="contain"
+              accessibilityLabel="FindYourCollege"
+            />
+            <Text style={styles.wordmark}>FindYourCollege</Text>
+          </View>
 
-        <Text style={styles.hero}>Colleges you can actually get into</Text>
-        <Text style={styles.sub}>
-          Your rank, category, budget and distance from home are checked first. What is left is
-          ranked by what you care about, with the reason for each.
-        </Text>
-
-        <View style={styles.figure}>
-          <HairlineTray
-            height={216}
-            label="Eight course cards in a tray. A stronger rank lifts more of them out; the ones it cannot reach sink."
-          />
-          <Text style={styles.figureCaption}>
-            Drag along the tray: a stronger rank opens more courses, and the rest sink
-          </Text>
-        </View>
-
-        <View style={styles.steps}>
-          {STEPS.map((step, index) => (
-            <View key={step.title} style={[styles.step, index === 0 && styles.stepFirst]}>
-              <Text style={styles.stepNum}>{index + 1}</Text>
-              <View style={styles.stepText}>
-                <Text style={styles.stepTitle}>{step.title}</Text>
-                <Text style={styles.stepBody}>{step.body}</Text>
-              </View>
+          {signedOutReason ? (
+            <View style={styles.reason}>
+              <Notice tone="warning">{signedOutReason}</Notice>
             </View>
-          ))}
+          ) : null}
+
+          <Text style={styles.hero}>Colleges you can actually get into</Text>
+          <Text style={styles.sub}>
+            Your rank, category, budget and distance from home are checked first. What is left is
+            ranked by what you care about, with the reason for each.
+          </Text>
+
+          <View style={styles.figure}>
+            <HairlineTray
+              height={232}
+              label="Eight course cards in a tray. A stronger rank lifts more of them out; the ones it cannot reach sink."
+            />
+            <Text style={styles.figureCaption}>
+              Drag along the tray: a stronger rank opens more courses, and the rest sink
+            </Text>
+          </View>
         </View>
 
-        <Notice tone="warning">
-          This build uses placeholder cutoffs for development. Always confirm cutoffs, fees and
-          dates against the official JoSAA, CSAB, MCC or state counselling sources before making a
-          decision.
-        </Notice>
+        <View style={styles.content}>
+
+          <View style={styles.steps}>
+            {STEPS.map((step, index) => (
+              <View key={step.title} style={[styles.step, index === 0 && styles.stepFirst]}>
+                <Text style={styles.stepNum}>{index + 1}</Text>
+                <View style={styles.stepText}>
+                  <Text style={styles.stepTitle}>{step.title}</Text>
+                  <Text style={styles.stepBody}>{step.body}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+
+          <Notice tone="warning">
+            This build uses placeholder cutoffs for development. Always confirm cutoffs, fees and
+            dates against the official JoSAA, CSAB, MCC or state counselling sources before making a
+            decision.
+          </Notice>
+        </View>
       </ScrollView>
 
-      <View style={styles.actions}>
+      <Footer>
         <Button title="Create an account" onPress={() => navigation.navigate('Signup')} />
         <Button
           title="I already have an account"
@@ -90,43 +113,39 @@ export default function WelcomeScreen({ navigation }) {
           onPress={() => navigation.navigate('Login')}
           style={styles.secondary}
         />
-      </View>
-    </SafeAreaView>
+      </Footer>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  content: { paddingHorizontal: spacing.xl, paddingTop: spacing.xxl, paddingBottom: spacing.lg },
+  top: { backgroundColor: colors.deep, paddingHorizontal: spacing.xl, paddingBottom: spacing.xl },
+  content: { paddingHorizontal: spacing.xl, paddingTop: spacing.sm, paddingBottom: spacing.lg },
 
   markRow: { flexDirection: 'row', alignItems: 'center' },
-  mark: { width: 28, height: 28 },
-  wordmark: { fontSize: 18, fontFamily: fonts.displayMedium, color: colors.text, marginLeft: spacing.sm },
+  mark: { width: 28, height: 28, marginLeft: -5 },
+  wordmark: { fontSize: 18, fontFamily: fonts.displayMedium, color: colors.onDeep, marginLeft: spacing.sm },
+
+  reason: { marginTop: spacing.lg },
 
   hero: {
-    fontSize: 32,
+    fontSize: 40,
     fontFamily: fonts.display,
-    letterSpacing: -0.6,
-    lineHeight: 36,
-    color: colors.text,
+    letterSpacing: -1,
+    lineHeight: 44,
+    color: colors.onDeep,
     marginTop: spacing.xxl,
   },
-  sub: { fontSize: 16, lineHeight: 24, color: colors.textMuted, marginTop: spacing.md },
+  sub: { fontSize: 16, lineHeight: 24, color: colors.onDeepMuted, marginTop: spacing.md },
 
   figure: {
-    marginTop: spacing.xl,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: 'hidden',
+    marginTop: spacing.lg,
   },
   figureCaption: {
     fontSize: 13,
     lineHeight: 18,
-    color: colors.textMuted,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
+    color: colors.onDeepMuted,
   },
 
   steps: { marginTop: spacing.lg, marginBottom: spacing.md },
@@ -148,13 +167,5 @@ const styles = StyleSheet.create({
   stepTitle: { fontSize: 16, lineHeight: 22, fontFamily: fonts.semibold, color: colors.text },
   stepBody: { fontSize: 14, lineHeight: 20, color: colors.textMuted, marginTop: 2 },
 
-  actions: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.lg,
-    backgroundColor: colors.background,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
   secondary: { marginTop: spacing.sm },
 });

@@ -3,8 +3,10 @@
  *
  * Distance scoring needs coordinates, and asking a student for latitude and
  * longitude is absurd. Shipping a small offline table means the profile step
- * works with no location permission, no network call and no maps API key -
- * "use my current location" stays an optional extra.
+ * works with no location permission, no network call and no maps API key.
+ *
+ * Every state and union territory needs at least one entry: the state picker is
+ * built from this list, and onboarding cannot be finished without a state.
  */
 
 export const CITIES = [
@@ -61,6 +63,49 @@ export const CITIES = [
   { name: 'Shimla', state: 'Himachal Pradesh', lat: 31.1048, lon: 77.1734 },
   { name: 'Srinagar', state: 'Jammu and Kashmir', lat: 34.0837, lon: 74.7973 },
   { name: 'Raipur', state: 'Chhattisgarh', lat: 21.2514, lon: 81.6296 },
+  { name: 'Gaya', state: 'Bihar', lat: 24.7955, lon: 84.9994 },
+  { name: 'Muzaffarpur', state: 'Bihar', lat: 26.1209, lon: 85.3647 },
+  { name: 'Bhagalpur', state: 'Bihar', lat: 25.2425, lon: 86.9842 },
+  { name: 'Jamshedpur', state: 'Jharkhand', lat: 22.8046, lon: 86.2029 },
+  { name: 'Dhanbad', state: 'Jharkhand', lat: 23.7957, lon: 86.4304 },
+  { name: 'Siliguri', state: 'West Bengal', lat: 26.7271, lon: 88.3953 },
+  { name: 'Asansol', state: 'West Bengal', lat: 23.6739, lon: 86.9524 },
+  { name: 'Rourkela', state: 'Odisha', lat: 22.2604, lon: 84.8536 },
+  { name: 'Sambalpur', state: 'Odisha', lat: 21.4669, lon: 83.9812 },
+  { name: 'Silchar', state: 'Assam', lat: 24.8333, lon: 92.7789 },
+  { name: 'Dibrugarh', state: 'Assam', lat: 27.4728, lon: 94.912 },
+  { name: 'Gorakhpur', state: 'Uttar Pradesh', lat: 26.7606, lon: 83.3732 },
+  { name: 'Bareilly', state: 'Uttar Pradesh', lat: 28.367, lon: 79.4304 },
+  { name: 'Hisar', state: 'Haryana', lat: 29.1492, lon: 75.7217 },
+  { name: 'Ambala', state: 'Haryana', lat: 30.3782, lon: 76.7767 },
+  { name: 'Udaipur', state: 'Rajasthan', lat: 24.5854, lon: 73.7125 },
+  { name: 'Bikaner', state: 'Rajasthan', lat: 28.0229, lon: 73.3119 },
+  { name: 'Rajkot', state: 'Gujarat', lat: 22.3039, lon: 70.8022 },
+  { name: 'Aurangabad', state: 'Maharashtra', lat: 19.8762, lon: 75.3433 },
+  { name: 'Tirupati', state: 'Andhra Pradesh', lat: 13.6288, lon: 79.4192 },
+  { name: 'Hubballi', state: 'Karnataka', lat: 15.3647, lon: 75.124 },
+  { name: 'Haldwani', state: 'Uttarakhand', lat: 29.2183, lon: 79.513 },
+  { name: 'Haridwar', state: 'Uttarakhand', lat: 29.9457, lon: 78.1642 },
+  { name: 'Dharamshala', state: 'Himachal Pradesh', lat: 32.219, lon: 76.3234 },
+  { name: 'Jammu', state: 'Jammu and Kashmir', lat: 32.7266, lon: 74.857 },
+  { name: 'Bilaspur', state: 'Chhattisgarh', lat: 22.0797, lon: 82.1409 },
+  { name: 'Panaji', state: 'Goa', lat: 15.4909, lon: 73.8278 },
+  { name: 'Margao', state: 'Goa', lat: 15.2832, lon: 73.9862 },
+  { name: 'Itanagar', state: 'Arunachal Pradesh', lat: 27.0844, lon: 93.6053 },
+  { name: 'Imphal', state: 'Manipur', lat: 24.817, lon: 93.9368 },
+  { name: 'Shillong', state: 'Meghalaya', lat: 25.5788, lon: 91.8933 },
+  { name: 'Aizawl', state: 'Mizoram', lat: 23.7271, lon: 92.7176 },
+  { name: 'Kohima', state: 'Nagaland', lat: 25.6751, lon: 94.1086 },
+  { name: 'Dimapur', state: 'Nagaland', lat: 25.9063, lon: 93.7276 },
+  { name: 'Gangtok', state: 'Sikkim', lat: 27.3314, lon: 88.6138 },
+  { name: 'Agartala', state: 'Tripura', lat: 23.8315, lon: 91.2868 },
+  { name: 'Leh', state: 'Ladakh', lat: 34.1526, lon: 77.5771 },
+  { name: 'Kargil', state: 'Ladakh', lat: 34.5539, lon: 76.1349 },
+  { name: 'Puducherry', state: 'Puducherry', lat: 11.9416, lon: 79.8083 },
+  { name: 'Port Blair', state: 'Andaman and Nicobar Islands', lat: 11.6234, lon: 92.7265 },
+  { name: 'Daman', state: 'Dadra and Nagar Haveli and Daman and Diu', lat: 20.3974, lon: 72.8328 },
+  { name: 'Silvassa', state: 'Dadra and Nagar Haveli and Daman and Diu', lat: 20.2763, lon: 73.0083 },
+  { name: 'Kavaratti', state: 'Lakshadweep', lat: 10.5593, lon: 72.6358 },
 ];
 
 export const STATES = [...new Set(CITIES.map((city) => city.state))].sort();
@@ -81,27 +126,4 @@ export function findCity(name, state) {
     CITIES.find((city) => city.name === name) ||
     null
   );
-}
-
-export function searchCities(query) {
-  const term = (query || '').trim().toLowerCase();
-  if (!term) return CITIES.slice(0, 12);
-  return CITIES.filter(
-    (city) =>
-      city.name.toLowerCase().includes(term) || city.state.toLowerCase().includes(term)
-  ).slice(0, 20);
-}
-
-/** Nearest listed city to a coordinate - used after "use my current location". */
-export function nearestCity(lat, lon) {
-  let best = null;
-  let bestDistance = Infinity;
-  for (const city of CITIES) {
-    const distance = (city.lat - lat) ** 2 + (city.lon - lon) ** 2;
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      best = city;
-    }
-  }
-  return best;
 }

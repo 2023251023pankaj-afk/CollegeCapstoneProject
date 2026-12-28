@@ -2,59 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../components/Typography';
 
-import { Badge, Button, Card, Chip, EmptyState, Loading, Notice } from '../components/ui';
+import { Badge, Button, Card, Chip, EmptyState, Loading, Notice, useBottomPadding } from '../components/ui';
 import { EXAMS } from '../config';
 import { reminders as remindersApi } from '../api/endpoints';
-import { colors, spacing, typography, fonts } from '../theme';
+import { cancelReminder, scheduledReminderIds, scheduleReminder } from '../notifications';
+import { colors, formatDate, spacing, typography, fonts } from '../theme';
 
-/**
- * Counselling dates, with a local notification a day before each one.
- *
- * These are *local* notifications scheduled on the device - no push service, no
- * Firebase project, nothing to configure. Upgrading to real push later means
- * swapping this one function for an Expo push token registration.
- */
-async function scheduleReminder(event) {
-  // eslint-disable-next-line global-require
-  const Notifications = require('expo-notifications');
-
-  const { status } = await Notifications.requestPermissionsAsync();
-  if (status !== 'granted') {
-    throw new Error('Notification permission was not granted.');
-  }
-
-  const eventDate = new Date(`${event.date}T09:00:00`);
-  const remindAt = new Date(eventDate.getTime() - 24 * 60 * 60 * 1000);
-  if (remindAt.getTime() <= Date.now()) {
-    throw new Error('That date has already passed, so there is nothing to remind you about.');
-  }
-
-  const content = {
-    title: event.title,
-    body: `${event.authority} · tomorrow. Check the official portal for the exact time.`,
-  };
-  const seconds = Math.max(60, Math.floor((remindAt.getTime() - Date.now()) / 1000));
-
-  // The accepted shape of `trigger` changed between Expo SDK versions, so try
-  // the modern form first and fall back rather than crashing on an older one.
-  const attempts = [
-    { type: 'date', date: remindAt },
-    { date: remindAt },
-    { type: 'timeInterval', seconds, repeats: false },
-    { seconds },
-  ];
-
-  let lastError = null;
-  for (const trigger of attempts) {
-    try {
-      // eslint-disable-next-line no-await-in-loop
-      return await Notifications.scheduleNotificationAsync({ content, trigger });
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw lastError || new Error('Could not schedule the reminder.');
-}
+const examLabel = (key) => EXAMS.find((exam) => exam.key === key)?.label || key;
 
 export default function RemindersScreen() {
   const [events, setEvents] = useState([]);
@@ -64,6 +18,13 @@ export default function RemindersScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [scheduled, setScheduled] = useState([]);
+  const [attempt, setAttempt] = useState(0);
+  const bottomPadding = useBottomPadding();
+
+  // The device keeps the reminders, so ask it which ones are already set.
+  useEffect(() => {
+    scheduledReminderIds().then(setScheduled);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -82,28 +43,31 @@ export default function RemindersScreen() {
     return () => {
       active = false;
     };
-  }, [exam]);
+  }, [exam, attempt]);
 
   async function handleRemind(event) {
+    const isSet = scheduled.includes(event.eventId);
     try {
-      await scheduleReminder(event);
-      setScheduled((prev) => [...prev, event.eventId]);
-      Alert.alert('Reminder set', `You will be notified the day before ${event.title}.`);
+      if (isSet) await cancelReminder(event.eventId);
+      else await scheduleReminder(event);
+      setScheduled(await scheduledReminderIds());
+      if (!isSet) {
+        Alert.alert('Reminder set', `You will be notified the day before ${event.title}.`);
+      }
     } catch (err) {
-      Alert.alert('Could not set the reminder', err.message);
+      Alert.alert(isSet ? 'Could not cancel the reminder' : 'Could not set the reminder', err.message);
     }
   }
 
   if (loading && events.length === 0) return <Loading label="Loading counselling dates..." />;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.container} contentContainerStyle={[styles.content, bottomPadding]}>
       <Text style={styles.title}>Counselling calendar</Text>
       <Text style={styles.subtitle}>
         Set a reminder and the app will notify you the day before.
       </Text>
 
-      {error ? <Notice tone="danger">{error}</Notice> : null}
       {seasonNote ? <Notice tone="info">{seasonNote}</Notice> : null}
       {disclaimer ? <Notice tone="warning">{disclaimer}</Notice> : null}
 
@@ -120,35 +84,49 @@ export default function RemindersScreen() {
         ))}
       </View>
 
-      {events.length === 0 ? (
+      {error ? (
+        <EmptyState
+          title="Could not load the dates"
+          message={error}
+          actionLabel="Try again"
+          onAction={() => setAttempt((count) => count + 1)}
+        />
+      ) : events.length === 0 ? (
         <EmptyState title="No dates listed" message="Try a different exam filter." />
       ) : (
         events.map((event) => {
           const isPast = event.isPast ?? new Date(`${event.date}T23:59:59`) < new Date();
           const isScheduled = scheduled.includes(event.eventId);
+          // "State CET · State CET" says nothing twice, so an exam that shares
+          // its authority's name is left out.
+          const exams = (event.exams || [event.exam])
+            .filter(Boolean)
+            .map(examLabel)
+            .filter((name) => name !== event.authority);
           return (
             <Card key={event.eventId} style={styles.card}>
               <View style={styles.cardHeader}>
-                <View style={{ flex: 1 }}>
+                <View style={styles.cardText}>
                   <Text style={styles.eventTitle}>{event.title}</Text>
                   <Text style={styles.eventMeta}>
-                    {event.authority} {'·'} {event.exam?.replace('_', ' ')}
+                    {[event.authority, exams.join(', ')].filter(Boolean).join(' · ')}
                   </Text>
                 </View>
                 <Badge
-                  label={isPast ? `${event.date} · past` : event.date}
+                  label={`${formatDate(event.date)}${isPast ? ' · past' : ''}`}
                   fg={isPast ? colors.textMuted : colors.primary}
                   bg={isPast ? colors.surfaceMuted : colors.primaryLight}
                 />
               </View>
 
-              <Button
-                title={isScheduled ? 'Reminder set' : isPast ? 'Date has passed' : 'Remind me'}
-                variant={isScheduled ? 'secondary' : 'ghost'}
-                disabled={isPast || isScheduled}
-                onPress={() => handleRemind(event)}
-                style={styles.button}
-              />
+              {isPast ? null : (
+                <Button
+                  title={isScheduled ? 'Cancel reminder' : 'Remind me'}
+                  variant={isScheduled ? 'secondary' : 'ghost'}
+                  onPress={() => handleRemind(event)}
+                  style={styles.button}
+                />
+              )}
             </Card>
           );
         })
@@ -165,6 +143,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: spacing.md },
   card: { marginBottom: spacing.md },
   cardHeader: { flexDirection: 'row', alignItems: 'flex-start' },
+  cardText: { flex: 1, marginRight: spacing.md },
   eventTitle: { fontSize: 16, fontFamily: fonts.semibold, color: colors.text, lineHeight: 20 },
   eventMeta: { ...typography.caption, marginTop: 2 },
   button: { marginTop: spacing.md, alignSelf: 'flex-start', paddingHorizontal: 0 },

@@ -17,6 +17,7 @@ Endpoints
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Optional
 
 from flask import Flask, jsonify, request
@@ -67,7 +68,8 @@ def create_app(dataset_path: Optional[str] = None) -> Flask:
             "version": SERVICE_VERSION,
             "colleges": dataset.college_count,
             "programs": dataset.program_count,
-            "dataset_path": str(path),
+            # The file name only: a full path shows the server's folder layout.
+            "dataset": Path(path).name,
             "default_k": config.DEFAULT_K,
         })
 

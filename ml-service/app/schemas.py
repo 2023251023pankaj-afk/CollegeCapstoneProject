@@ -85,7 +85,7 @@ class Preferences(BaseModel):
     college_types: List[str] = Field(default_factory=list, description="Government | Private | Deemed")
     preferred_states: List[str] = Field(default_factory=list)
 
-    max_annual_fee_inr: Optional[int] = Field(default=None, ge=0)
+    max_annual_fee_inr: Optional[float] = Field(default=None, ge=0)
     max_distance_km: Optional[float] = Field(default=None, gt=0)
     hostel_required: bool = False
 
@@ -142,6 +142,7 @@ class Recommendation(BaseModel):
 
     branch: str
     branch_code: str
+    branch_short: Optional[str] = None  # what to print instead of a code like BA_ECO
     degree: str
     duration_years: float
 

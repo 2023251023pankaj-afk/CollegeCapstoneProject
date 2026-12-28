@@ -29,7 +29,8 @@
       "favicon": "./assets/favicon.png"
     },
     "extra": {
-      "apiBaseUrl": null
+      "apiBaseUrl": null,
+      "androidMaps": false
     },
     "plugins": [
       "expo-font"

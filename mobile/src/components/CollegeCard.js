@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from './Typography';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -27,7 +27,8 @@ function shortInr(value) {
  *
  * Reading order: the match ring and its status, the headroom strip (how far
  * clear of the admission requirement you are), four facts, then why the app
- * put it here and what you would be trading off.
+ * put it here and what you would be trading off. `action` takes the place of the
+ * flags beside Save.
  */
 export default function CollegeCard({
   result,
@@ -36,23 +37,25 @@ export default function CollegeCard({
   bookmarked = false,
   showWhy = true,
   position,
-  children,
+  action,
+  style,
 }) {
   const flags = (result.flags || []).filter((flag) => FLAG_LABELS[flag]);
   const code = result.branchShort || result.branchCode;
-  const lead = position === 1;
+
+  // Four facts side by side need about 345 points. On a narrower phone, or with
+  // the text size turned up, they go two by two rather than being cut off.
+  const { width, fontScale } = useWindowDimensions();
+  const narrow = width / (fontScale || 1) < 345;
+  const cell = (share) => (narrow ? styles.statHalf : { flex: share });
 
   return (
-    <Card style={[styles.card, lead && styles.cardLead]} onPress={onPress}>
+    <Card style={[styles.card, style]} onPress={onPress}>
       <View style={styles.top}>
         <View style={styles.idRow}>
-          {position ? (
-            <View style={styles.rankBox}>
-              <Text style={styles.rankText}>{position}</Text>
-            </View>
-          ) : null}
           <View style={styles.idText}>
             <Text style={styles.name} numberOfLines={2}>
+              {position ? <Text style={styles.position}>{`${position} `}</Text> : null}
               {result.shortName || result.name}
             </Text>
             <View style={styles.branchRow}>
@@ -70,19 +73,21 @@ export default function CollegeCard({
             </Text>
           </View>
         </View>
-        <MatchScore score={result.matchScore} status={result.rankStatus} />
+        {result.matchScore != null ? (
+          <MatchScore score={result.matchScore} status={result.rankStatus} />
+        ) : null}
       </View>
 
       <AdmissionHeadroom result={result} />
 
-      <View style={styles.stats}>
-        <Stat label="Fee / year" value={shortInr(result.annualFeeInr)} />
-        <Stat label="From home" value={formatKm(result.distanceKm)} />
-        <Stat label="Median" value={formatLpa(result.medianPackageLpa)} />
+      <View style={[styles.stats, narrow && styles.statsNarrow]}>
+        <Stat label="Fee / year" value={shortInr(result.annualFeeInr)} style={cell(1.2)} />
+        <Stat label="From home" value={formatKm(result.distanceKm)} style={cell(1.1)} />
+        <Stat label="Median" value={formatLpa(result.medianPackageLpa)} style={cell(1)} />
         {result.nirfRank ? (
-          <Stat label="NIRF" value={`#${result.nirfRank}`} />
+          <Stat label="NIRF" value={`#${result.nirfRank}`} style={cell(0.7)} />
         ) : (
-          <Stat label="NAAC" value={result.naacGrade || '--'} />
+          <Stat label="NAAC" value={result.naacGrade || '--'} style={cell(0.7)} />
         )}
       </View>
 
@@ -90,61 +95,61 @@ export default function CollegeCard({
         <View style={styles.why}>
           {(result.why || []).slice(0, 2).map((reason) => (
             <View key={reason} style={styles.reasonRow}>
-              <Ionicons name="checkmark-circle-outline" size={15} color={colors.success} />
+              <Ionicons name="checkmark" size={16} color={colors.success} />
               <Text style={styles.whyText}>{reason}</Text>
             </View>
           ))}
           {result.tradeoff ? (
             <View style={styles.reasonRow}>
-              <Ionicons name="alert-circle-outline" size={15} color={colors.warning} />
-              <Text style={styles.tradeoffText}>{result.tradeoff}</Text>
+              <Ionicons name="remove" size={16} color={colors.warning} />
+              <Text style={styles.whyText}>{result.tradeoff}</Text>
             </View>
           ) : null}
         </View>
       ) : null}
 
-      {flags.length ? (
-        <View style={styles.flagRow}>
-          {flags.map((flag) => (
-            <View key={flag} style={[styles.flag, flag === 'above_budget' && styles.flagWarn]}>
-              <Text style={[styles.flagText, flag === 'above_budget' && styles.flagTextWarn]}>
-                {FLAG_LABELS[flag]}
+      {action || flags.length || onToggleBookmark ? (
+        <View style={styles.foot}>
+          <View style={styles.flagRow}>
+            {action || flags.map((flag) => (
+              <View key={flag} style={[styles.flag, flag === 'above_budget' && styles.flagWarn]}>
+                <Text style={[styles.flagText, flag === 'above_budget' && styles.flagTextWarn]}>
+                  {FLAG_LABELS[flag]}
+                </Text>
+              </View>
+            ))}
+          </View>
+
+          {onToggleBookmark ? (
+            <Pressable
+              onPress={onToggleBookmark}
+              accessibilityRole="button"
+              accessibilityLabel={bookmarked ? 'Remove from shortlist' : 'Save to shortlist'}
+              style={({ pressed }) => [
+                styles.save,
+                bookmarked && styles.saveActive,
+                pressed && styles.savePressed,
+              ]}
+            >
+              <Ionicons
+                name={bookmarked ? 'bookmark' : 'bookmark-outline'}
+                size={16}
+                color={bookmarked ? colors.success : colors.primary}
+              />
+              <Text style={[styles.saveText, bookmarked && styles.saveTextActive]}>
+                {bookmarked ? 'Saved' : 'Save'}
               </Text>
-            </View>
-          ))}
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
-
-      {onToggleBookmark ? (
-        <Pressable
-          onPress={onToggleBookmark}
-          accessibilityRole="button"
-          accessibilityLabel={bookmarked ? 'Remove from shortlist' : 'Save to shortlist'}
-          style={({ pressed }) => [
-            styles.save,
-            bookmarked && styles.saveActive,
-            pressed && styles.savePressed,
-          ]}
-        >
-          <Ionicons
-            name={bookmarked ? 'bookmark' : 'bookmark-outline'}
-            size={15}
-            color={bookmarked ? colors.success : colors.primary}
-          />
-          <Text style={[styles.saveText, bookmarked && styles.saveTextActive]}>
-            {bookmarked ? 'Saved to shortlist' : 'Save to shortlist'}
-          </Text>
-        </Pressable>
-      ) : null}
-
-      {children}
     </Card>
   );
 }
 
-function Stat({ label, value }) {
+function Stat({ label, value, style }) {
   return (
-    <View style={styles.stat}>
+    <View style={[styles.stat, style]}>
       <Text style={styles.statLabel}>{label}</Text>
       <Text style={styles.statValue} numberOfLines={1}>
         {value}
@@ -154,25 +159,14 @@ function Stat({ label, value }) {
 }
 
 const styles = StyleSheet.create({
-  card: { marginBottom: 12 },
-  cardLead: { borderColor: colors.primaryBorder },
+  card: { marginBottom: 16, padding: 20, paddingBottom: 16, borderRadius: radius.xl },
 
   top: { flexDirection: 'row', alignItems: 'flex-start' },
   idRow: { flex: 1, flexDirection: 'row', paddingRight: spacing.md },
-  rankBox: {
-    width: 21,
-    height: 21,
-    borderRadius: 7,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
-    marginRight: 12,
-  },
-  rankText: { fontSize: 12, fontFamily: fonts.semibold, color: colors.primary },
   idText: { flex: 1 },
-  name: { fontSize: 16, fontFamily: fonts.semibold, color: colors.text, lineHeight: 21 },
-  branchRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4, flexWrap: 'wrap' },
+  position: { fontFamily: fonts.displayMedium, color: colors.primaryBorder },
+  name: { fontSize: 20, fontFamily: fonts.displayMedium, color: colors.text, lineHeight: 24 },
+  branchRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
   code: {
     backgroundColor: colors.surfaceMuted,
     borderRadius: 4,
@@ -181,48 +175,45 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   codeText: { fontSize: 12, fontFamily: fonts.monoMedium, color: colors.textMuted },
-  branch: { flex: 1, fontSize: 13, fontFamily: fonts.semibold, color: colors.textMuted, lineHeight: 17 },
-  place: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
+  branch: { flex: 1, fontSize: 14, fontFamily: fonts.medium, color: colors.textMuted, lineHeight: 18 },
+  place: { fontSize: 13, lineHeight: 18, color: colors.textMuted, marginTop: 8 },
 
   stats: {
     flexDirection: 'row',
-    marginTop: 12,
-    paddingTop: 12,
+    marginTop: 16,
+    paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: colors.surfaceMuted,
+    borderTopColor: colors.border,
   },
-  stat: { flex: 1, paddingRight: 4 },
+  statsNarrow: { flexWrap: 'wrap', rowGap: 12 },
+  stat: { paddingRight: 4 },
+  statHalf: { width: '50%' },
   statLabel: {
     fontSize: 12,
-    fontFamily: fonts.semibold,
+    fontFamily: fonts.regular,
     color: colors.textLight,
   },
   statValue: {
-    fontSize: 14,
+    fontSize: 15,
     fontFamily: fonts.semibold,
     color: colors.text,
     marginTop: 4,
     fontVariant: ['tabular-nums'],
   },
 
-  why: {
-    marginTop: 12,
-    borderLeftWidth: 2.5,
-    borderLeftColor: colors.primaryBorder,
-    paddingLeft: 12,
-  },
+  why: { marginTop: 16 },
   reasonRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 4 },
-  whyText: { fontSize: 13, color: colors.success, lineHeight: 18, marginLeft: 8, flex: 1 },
-  tradeoffText: { fontSize: 13, color: colors.warning, lineHeight: 18, marginLeft: 8, flex: 1 },
+  whyText: { fontSize: 14, color: colors.text, lineHeight: 20, marginLeft: 8, flex: 1 },
 
-  flagRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
+  foot: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
+  flagRow: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', marginRight: 8 },
   flag: {
     backgroundColor: colors.infoBg,
-    borderRadius: 7,
+    borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 4,
     marginRight: 4,
-    marginTop: 4,
+    marginVertical: 2,
   },
   flagWarn: { backgroundColor: colors.warningBg },
   flagText: { fontSize: 12, fontFamily: fonts.semibold, color: colors.info },
@@ -232,13 +223,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 42,
-    marginTop: 12,
-    borderRadius: radius.sm + 1,
-    backgroundColor: colors.primaryLight,
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.primaryBorder,
   },
-  saveActive: { backgroundColor: colors.successBg },
+  saveActive: { backgroundColor: colors.successBg, borderColor: 'transparent' },
   savePressed: { opacity: 0.7 },
-  saveText: { fontSize: 13, fontFamily: fonts.semibold, color: colors.primary, marginLeft: 8 },
+  saveText: { fontSize: 14, fontFamily: fonts.semibold, color: colors.primary, marginLeft: 8 },
   saveTextActive: { color: colors.success },
 });

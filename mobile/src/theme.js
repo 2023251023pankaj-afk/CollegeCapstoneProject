@@ -5,6 +5,10 @@
  * else is a neutral step, so the content (ranks, fees, the match score)
  * carries the colour.
  *
+ * Each main screen has one deep green slip (components/Slip.js) holding the
+ * fact it is about. Marigold means "yours" and nothing else: the seats open to
+ * you, and where you stand against a cutoff.
+ *
  * Key names are unchanged from the earlier indigo theme so every screen keeps
  * working; only the values moved.
  */
@@ -40,6 +44,14 @@ export const colors = {
   open: '#255C75',
   openBg: '#E3EFF5',
 
+  // The slip, and what sits on it.
+  deep: '#0B3B2B',
+  deepLine: 'rgba(247, 243, 230, 0.18)',
+  deepSeat: '#2A5E4A',
+  onDeep: '#F7F3E6',
+  onDeepMuted: '#B4CDBF',
+  marigold: '#F5B83D',
+
   white: '#FFFFFF',
   scrim: 'rgba(12, 28, 22, 0.42)',
 };
@@ -58,6 +70,15 @@ export const statusColors = {
   Reach: { fg: colors.warning, bg: colors.warningBg },
   Open: { fg: colors.open, bg: colors.openBg },
   Unknown: { fg: colors.textMuted, bg: colors.surfaceMuted },
+};
+
+/** The same statuses, light enough to read on the slip. */
+export const statusOnDeep = {
+  Safe: { fg: '#8ADBAF', bg: 'rgba(138, 219, 175, 0.16)' },
+  Match: { fg: '#E4E6D8', bg: 'rgba(228, 230, 216, 0.14)' },
+  Reach: { fg: '#F2BE8A', bg: 'rgba(242, 190, 138, 0.16)' },
+  Open: { fg: '#A5D2E8', bg: 'rgba(165, 210, 232, 0.16)' },
+  Unknown: { fg: colors.onDeepMuted, bg: 'rgba(180, 205, 191, 0.14)' },
 };
 
 /** A 4px grid. */
@@ -150,6 +171,17 @@ export function formatInr(value) {
   return `${negative ? '-' : ''}Rs ${formatted}`;
 }
 
+/**
+ * A number typed by the student, with or without Indian grouping ("1,50,000").
+ * Blank gives undefined, anything that is not a number gives null.
+ */
+export function parseNumber(text) {
+  const digits = String(text ?? '').replace(/[,\s]/g, '');
+  if (!digits) return undefined;
+  const parsed = Number(digits);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function formatLpa(value) {
   if (value === null || value === undefined) return '--';
   return `${Number(value).toFixed(1)} LPA`;
@@ -158,7 +190,16 @@ export function formatLpa(value) {
 export function formatKm(value) {
   if (value === null || value === undefined) return '--';
   const km = Number(value);
-  return km >= 100 ? `${Math.round(km)} km` : `${km.toFixed(1)} km`;
+  if (km < 1) return '< 1 km';
+  return km >= 100 ? `${formatRank(km)} km` : `${km.toFixed(1)} km`;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** 2026-09-07 as 7 Sep 2026, spelled out here rather than left to Intl (see formatRank). */
+export function formatDate(iso) {
+  const [year, month, day] = String(iso ?? '').split('-').map(Number);
+  return MONTHS[month - 1] && day ? `${day} ${MONTHS[month - 1]} ${year}` : iso || '--';
 }
 
 /**

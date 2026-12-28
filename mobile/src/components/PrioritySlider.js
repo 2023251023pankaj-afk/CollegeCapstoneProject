@@ -43,9 +43,9 @@ export default function PrioritySlider({ label, hint, value, onChange }) {
             <Pressable
               key={step}
               onPress={() => onChange(step)}
-              accessibilityRole="adjustable"
+              accessibilityRole="radio"
               accessibilityLabel={`${label}, ${LEVELS[step]}`}
-              accessibilityState={{ selected: step === current }}
+              accessibilityState={{ checked: step === current }}
               hitSlop={12}
               style={styles.stopHit}
             >

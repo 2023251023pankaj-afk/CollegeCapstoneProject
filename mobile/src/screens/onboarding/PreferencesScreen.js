@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { Text } from '../../components/Typography';
 
 import OnboardingHeader from '../../components/OnboardingHeader';
-import { Button, Chip, ChipRow, Field, FormSection, Notice } from '../../components/ui';
+import { Button, Chip, ChipRow, Field, Footer, FormScreen, FormSection, Notice } from '../../components/ui';
 import { COLLEGE_TYPES } from '../../config';
 import { colleges as collegesApi } from '../../api/endpoints';
-import { colors, formatInr, spacing, typography } from '../../theme';
+import { formatInr, parseNumber, spacing, typography } from '../../theme';
 import { useAuth } from '../../store/useAuth';
 
 // Used only when the filters endpoint is unreachable. Each entry carries the
@@ -48,6 +48,16 @@ const DISTANCES = [
   { label: 'Anywhere', value: null },
 ];
 
+/**
+ * The limit to start from. The server stores null for "no limit" and leaves out
+ * a question that was never answered: a new student gets the suggestion, and
+ * someone editing sees what is in force, which is no limit.
+ */
+function savedLimit(value, suggestion, isEditing) {
+  if (value !== undefined) return value;
+  return isEditing ? null : suggestion;
+}
+
 function toggle(list, value) {
   return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
 }
@@ -64,14 +74,15 @@ export default function PreferencesScreen({ navigation, route }) {
   const streams = existing.streams || [];
   const [branches, setBranches] = useState(existing.branches || []);
   const [collegeTypes, setCollegeTypes] = useState(existing.collegeTypes || []);
-  const [budget, setBudget] = useState(
-    existing.maxAnnualFeeInr === undefined ? 300000 : existing.maxAnnualFeeInr
-  );
+  const [budget, setBudget] = useState(savedLimit(existing.maxAnnualFeeInr, 300000, isEditing));
   const [maxDistance, setMaxDistance] = useState(
-    existing.maxDistanceKm === undefined ? 1500 : existing.maxDistanceKm
+    savedLimit(existing.maxDistanceKm, 1500, isEditing)
   );
   const [hostelRequired, setHostelRequired] = useState(Boolean(existing.hostelRequired));
-  const [customBudget, setCustomBudget] = useState('');
+  // A saved figure that is not one of the chips goes back in the box it came from.
+  const [customBudget, setCustomBudget] = useState(
+    BUDGETS.some((option) => option.value === budget) ? '' : String(budget)
+  );
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -108,14 +119,10 @@ export default function PreferencesScreen({ navigation, route }) {
 
   async function handleNext() {
     setError(null);
-    let effectiveBudget = budget;
-    if (customBudget.trim()) {
-      const parsed = Number(customBudget);
-      if (Number.isNaN(parsed) || parsed < 0) {
-        setError('The custom budget must be a number.');
-        return;
-      }
-      effectiveBudget = parsed;
+    const typedBudget = parseNumber(customBudget);
+    if (typedBudget === null || typedBudget <= 0) {
+      setError('The exact budget must be a number above zero.');
+      return;
     }
 
     setBusy(true);
@@ -126,8 +133,9 @@ export default function PreferencesScreen({ navigation, route }) {
           branches,
           collegeTypes,
           hostelRequired,
-          ...(effectiveBudget ? { maxAnnualFeeInr: effectiveBudget } : {}),
-          ...(maxDistance ? { maxDistanceKm: maxDistance } : {}),
+          // null is sent as it is: leaving a limit out would keep the old one.
+          maxAnnualFeeInr: typedBudget ?? budget,
+          maxDistanceKm: maxDistance,
         },
       });
       if (isEditing) navigation.goBack();
@@ -142,7 +150,7 @@ export default function PreferencesScreen({ navigation, route }) {
   }
 
   return (
-    <View style={styles.container}>
+    <FormScreen>
       {!isEditing ? (
         <OnboardingHeader
           step={3}
@@ -220,7 +228,7 @@ export default function PreferencesScreen({ navigation, route }) {
             keyboardType="numeric"
             hint={
               customBudget.trim()
-                ? `Budget: ${formatInr(customBudget)} per year`
+                ? `Budget: ${formatInr(parseNumber(customBudget))} per year`
                 : 'Colleges above your budget still appear, marked and pushed down.'
             }
           />
@@ -254,23 +262,15 @@ export default function PreferencesScreen({ navigation, route }) {
         </FormSection>
       </ScrollView>
 
-      <View style={styles.footer}>
+      <Footer>
         <Button title={isEditing ? 'Save changes' : 'Continue'} onPress={handleNext} loading={busy} />
-      </View>
-    </View>
+      </Footer>
+    </FormScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, paddingTop: spacing.xl, paddingBottom: spacing.xxl },
   note: { ...typography.caption, marginTop: spacing.md },
   budgetChips: { marginBottom: spacing.lg },
-  footer: {
-    padding: spacing.lg,
-    paddingBottom: spacing.xl,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface,
-  },
 });

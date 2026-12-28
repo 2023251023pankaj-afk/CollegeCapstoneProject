@@ -14,13 +14,16 @@ COLLEGES_DATA_PATH = Path(
     os.getenv("COLLEGES_DATA_PATH", REPO_ROOT / "data" / "colleges.sample.json")
 )
 
-HOST = os.getenv("ML_HOST", "0.0.0.0")
+# This service has no login of its own and only the Node API calls it, so by
+# default it listens on this machine alone. Set ML_HOST=0.0.0.0 when the API
+# runs somewhere else, such as in another container.
+HOST = os.getenv("ML_HOST", "127.0.0.1")
 PORT = int(os.getenv("ML_PORT", "8000"))
 
 # Default number of neighbours returned. The K-selection sweep in
 # experiments/k_selection.py peaks on F1 at a very small K, but only because
 # precision@K is capped by the size of the relevance set (median 3 on the seed
-# data). 10 is the product trade-off: it captures ~72% of the counsellor
+# data). 10 is the product trade-off: it captures ~70% of the counsellor
 # shortlist (recall@10) and still fits a scrollable phone list. See
 # docs/KNN_DESIGN.md and experiments/k_selection_results.md.
 DEFAULT_K = int(os.getenv("DEFAULT_K", "10"))

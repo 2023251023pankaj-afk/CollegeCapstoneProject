@@ -40,6 +40,9 @@ class TestSystemEndpoints(ApiTestCase):
         self.assertGreater(payload["colleges"], 0)
         self.assertGreater(payload["programs"], 0)
 
+    def test_health_does_not_show_server_paths(self):
+        self.assertNotIn("/", str(self.client.get("/health").get_json()["dataset"]))
+
     def test_meta_exposes_filter_vocabulary(self):
         payload = self.client.get("/meta").get_json()
         for key in ("branches", "states", "college_types", "exams", "categories", "factors"):
@@ -73,6 +76,23 @@ class TestRecommendEndpoint(ApiTestCase):
                     "rank_status", "annual_fee_inr", "factors", "why"):
             self.assertIn(key, result)
         self.assertEqual(len(result["factors"]), 6)
+
+    def test_a_budget_that_is_not_a_whole_number_is_accepted(self):
+        """The app lets a student type any amount, and one paisa of it used to
+        turn every request afterwards into a 422."""
+        body = self.valid_body()
+        body["preferences"]["max_annual_fee_inr"] = 250000.5
+        response = self.client.post("/recommend", json=body)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["results"])
+
+    def test_courses_carry_a_readable_short_name(self):
+        """Without it the app can only print codes such as BA_ECO."""
+        body = self.valid_body(k=20)
+        body["preferences"] = {"streams": ["Arts & Humanities"]}
+        results = self.client.post("/recommend", json=body).get_json()["results"]
+        self.assertTrue(results)
+        self.assertTrue(all(r["branch_short"] for r in results))
 
     def test_meta_block_is_returned(self):
         meta = self.client.post("/recommend", json=self.valid_body()).get_json()["meta"]
