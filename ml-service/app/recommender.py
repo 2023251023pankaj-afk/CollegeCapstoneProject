@@ -64,6 +64,28 @@ from .schemas import (
 
 STATIC_FEATURES = ["competitiveness", "fees", "placement", "environment", "reputation"]
 
+# Which label wins when a programme admits by two routes, best first.
+STATUS_PREFERENCE = {"Safe": 4, "Open": 3, "Match": 2, "Reach": 1, "Unknown": 0}
+
+# A factor has to score at least this well before a card offers it as a reason.
+# Below it, the factor can be the card's trade-off. One line for both, so a card
+# never praises something and then complains about it.
+STRENGTH_THRESHOLD = 0.55
+# "Only N km from home", "well-rated campus" and "low fees" are opinions, so
+# they are held to a plain reading of the number rather than to the 0-1 score
+# behind it. 900 km can score well against a 2000 km scale and is still not near.
+NEARBY_KM = 300
+WELL_RATED = 3.5
+LOW_FEE_INR = 100_000
+
+# The words the app uses for the codes in the data. A card that says "other-state
+# quota" in one line should not say "OS" in the next.
+CATEGORY_NAMES = {"GENERAL": "General", "PWD": "PwD"}
+QUOTA_NAMES = {
+    "HS": "home-state", "OS": "other-state", "AI": "all-India",
+    "GO": "Goa", "JK": "J&K", "LA": "Ladakh",
+}
+
 
 def _norm_text(value: Optional[str]) -> str:
     return (value or "").strip().lower()
@@ -88,7 +110,7 @@ def _display_km(distance_km: float) -> int:
 
 
 def _inr(amount: float) -> str:
-    """Indian-format currency for explanation strings, e.g. 1,75,000."""
+    """Indian digit grouping for fees, ranks and distances, e.g. 1,75,000."""
     n = int(round(amount))
     s = str(abs(n))
     if len(s) > 3:
@@ -140,8 +162,9 @@ class Recommender:
             dtype=float,
         )
         self._static_index = {p["program_id"]: i for i, p in enumerate(programs)}
-        n_neighbors = min(len(programs), 25)
-        self._static_nn = NearestNeighbors(n_neighbors=n_neighbors, metric="euclidean")
+        # All of them: `similar` skips the student's own college and other
+        # streams, so the nearest few alone could leave it with nothing.
+        self._static_nn = NearestNeighbors(n_neighbors=len(programs), metric="euclidean")
         self._static_nn.fit(self._static_matrix)
 
     # log10 of the rank scale's endpoints, used to place a merit cutoff on the
@@ -159,7 +182,9 @@ class Recommender:
         log axis (the gap between rank 100 and 1,000 matters far more than
         between 100,000 and 101,000); a class-12 merit cutoff is linearly
         interpolated onto that same axis between "as selective as rank 1" at
-        100% and "as selective as the reference rank" at the merit floor.
+        100% and "as selective as the reference rank" at the merit floor. A
+        CUET allocation score is first read as a percentage of its own paper
+        total and then treated the same way.
         Without this, every merit programme would sit at the unselective end
         of the index and a B.Com at a top college would look like the least
         competitive thing in the dataset.
@@ -170,6 +195,10 @@ class Recommender:
 
         admission = program.get("admission") or {}
         cutoff = F.merit_cutoff_required(admission.get("cutoff_percent_12") or {}, "GENERAL")
+        if cutoff is None and admission.get("score_max"):
+            score = F.score_cutoff_required(admission.get("cutoff_score") or {}, "GENERAL")
+            if score is not None:
+                cutoff = F.MERIT_OPTIMUM_PERCENT * score / float(admission["score_max"])
         if cutoff is None:
             # Open admission: as unselective as the scale goes.
             return cls._LOG_RANK_WORST
@@ -213,13 +242,6 @@ class Recommender:
                 "MBBS and BDS seats are allotted only on a NEET-UG rank (MCC and state "
                 "counselling), so medical colleges cannot be shown without one. Add your "
                 "NEET-UG rank to see them."
-            )
-        if not has_any_rank:
-            notes.append(
-                "No entrance-exam rank was provided, so programmes that admit only on "
-                "an exam rank have been left out. These are the courses you can enter "
-                "on your class 12 marks. Add a JEE, NEET or CET rank to see rank-based "
-                "programmes as well."
             )
         if profile.marks_12 is None:
             notes.append("Class 12 marks were not provided, so board-marks eligibility was not checked.")
@@ -275,7 +297,9 @@ class Recommender:
             channel = admission["channel"]
 
             # Minimum class 12 eligibility, which every channel enforces.
-            required_marks = F.min_marks_required(admission.get("min_12_percent") or {}, category)
+            required_marks = F.min_marks_required(
+                admission.get("min_12_percent") or {}, category, admission.get("exam")
+            )
             if required_marks and profile.marks_12 is not None and profile.marks_12 < required_marks:
                 rejected["class_12_marks"] += 1
                 continue
@@ -286,11 +310,7 @@ class Recommender:
             # rank is excluded from rank-based programmes outright: reporting
             # an IIT or AIIMS seat to someone who never sat the exam is worse
             # than reporting nothing.
-            student_rank, rank_source, closing_rank, quota = None, None, None, None
-            required_percent = None
-            exam_score, score_source, required_score = None, None, None
             score_max = admission.get("score_max")
-            status = "Unknown"
 
             # Score-based admission (CUET-UG and the central universities) is
             # its own branch: a merit score is bounded and improves upward,
@@ -298,7 +318,8 @@ class Recommender:
             if channel == F.CHANNEL_EXAM_SCORE:
                 exam_score, score_source = F.pick_exam_score(exams, admission.get("exam"))
                 required_score = F.score_cutoff_required(
-                    admission.get("cutoff_score") or {}, category
+                    admission.get("cutoff_score") or {}, category,
+                    own_category=profile.category,
                 )
                 if exam_score is None:
                     rejected["needs_exam_score"] += 1
@@ -314,7 +335,10 @@ class Recommender:
                 if admission.get("exam"):
                     exam_used[admission["exam"]] += 1
                 candidates.append(self._candidate(
-                    program, college, channel, prefs, category, status, distance_km,
+                    program, college, channel, prefs,
+                    F.listed_category(admission.get("cutoff_score"), category,
+                                      own_category=profile.category),
+                    status, distance_km,
                     want_states, exam_score=exam_score, score_source=score_source,
                     required_score=required_score, score_max=score_max,
                     marks_12=profile.marks_12,
@@ -323,7 +347,10 @@ class Recommender:
 
             wants_rank = channel in (F.CHANNEL_EXAM_RANK, F.CHANNEL_EXAM_OR_MERIT)
             wants_merit = channel in (F.CHANNEL_MERIT_12, F.CHANNEL_DIRECT, F.CHANNEL_EXAM_OR_MERIT)
-            rank_ok = merit_ok = False
+            # Every route that admits the student, each holding only its own
+            # numbers. The card shows one route, so a closing rank must never
+            # appear under a label that was earned on class 12 marks.
+            routes: List[Dict] = []
             # Why the rank route failed, recorded explicitly rather than
             # inferred afterwards from which fields ended up empty.
             rank_reason = None
@@ -332,7 +359,11 @@ class Recommender:
                 if not has_any_rank:
                     rank_reason = "needs_exam_rank"
                 else:
-                    student_rank, rank_source = F.pick_exam_rank(exams, admission.get("exam"))
+                    student_rank, rank_source = F.pick_exam_rank(
+                        exams, admission.get("exam"),
+                        another_state=bool(profile.domicile_state) and F.resolve_quota(
+                            "STATE", college.get("state"), profile.domicile_state) == "OS",
+                    )
                     if not student_rank:
                         rank_reason = "no_rank_for_exam"
                     else:
@@ -342,18 +373,32 @@ class Recommender:
                             profile.domicile_state,
                         )
                         closing_rank = F.lookup_closing_rank(
-                            program.get("closing_ranks", {}), quota, category
+                            program.get("closing_ranks", {}), quota, category,
+                            own_category=profile.category,
                         )
                         if not closing_rank or student_rank <= closing_rank * (1 + REACH_MARGIN):
-                            rank_ok = True
-                            status = F.rank_status(student_rank, closing_rank)
+                            routes.append({
+                                "status": F.rank_status(student_rank, closing_rank),
+                                "student_rank": student_rank,
+                                "rank_source": rank_source,
+                                "closing_rank": closing_rank,
+                                "quota": quota,
+                                "category": F.listed_category(
+                                    program.get("closing_ranks"), category, quota,
+                                    own_category=profile.category,
+                                ),
+                            })
                         else:
                             rank_reason = "rank_above_cutoff"
-                            student_rank, rank_source, closing_rank, quota = None, None, None, None
 
             if wants_merit:
                 required_percent = F.merit_cutoff_required(
-                    admission.get("cutoff_percent_12") or {}, category
+                    admission.get("cutoff_percent_12") or {}, category,
+                    own_category=profile.category,
+                )
+                merit_category = F.listed_category(
+                    admission.get("cutoff_percent_12"), category,
+                    own_category=profile.category,
                 )
                 if required_percent is None:
                     # DIRECT admission: the minimum eligibility mark is the bar.
@@ -361,18 +406,20 @@ class Recommender:
                 if profile.marks_12 is None:
                     # Cannot judge a merit route without marks; admit it as
                     # unknown rather than silently discard the whole channel.
-                    merit_ok = channel != F.CHANNEL_EXAM_OR_MERIT or not wants_rank
+                    if channel != F.CHANNEL_EXAM_OR_MERIT:
+                        routes.append({"status": "Unknown", "required_percent": required_percent,
+                                       "category": merit_category})
                 elif required_percent is None:
-                    merit_ok = True
-                    status = "Open"
+                    routes.append({"status": "Open"})
                 elif profile.marks_12 >= required_percent - F.MERIT_REACH_POINTS:
-                    merit_ok = True
-                    if channel == F.CHANNEL_DIRECT:
-                        status = "Open"
-                    else:
-                        status = F.merit_status(profile.marks_12, required_percent)
+                    routes.append({
+                        "status": ("Open" if channel == F.CHANNEL_DIRECT
+                                   else F.merit_status(profile.marks_12, required_percent)),
+                        "required_percent": required_percent,
+                        "category": merit_category,
+                    })
 
-            if not (rank_ok or merit_ok):
+            if not routes:
                 if rank_reason:
                     rejected[rank_reason] += 1
                 elif wants_merit:
@@ -381,26 +428,57 @@ class Recommender:
                     rejected["not_eligible"] += 1
                 continue
 
-            if rank_ok and not merit_ok:
-                required_percent = None
-            if merit_ok and not rank_ok:
-                closing_rank = None
-
+            route = self._better_route(routes, channel, profile.marks_12)
+            status = route.pop("status")
             if status == "Reach" and not include_reach:
                 rejected["reach_excluded"] += 1
                 continue
-            if rank_ok and admission.get("exam"):
-                exam_used[admission["exam"]] += 1
+            # "JEE_MAIN (accepted for STATE_CET)" was judged on the JEE Main rank.
+            judged_on = next((r["rank_source"] for r in routes if r.get("rank_source")), None)
+            if judged_on:
+                exam_used[judged_on.split()[0]] += 1
 
             candidates.append(self._candidate(
-                program, college, channel, prefs, category, status, distance_km,
-                want_states, student_rank=student_rank, rank_source=rank_source,
-                closing_rank=closing_rank, quota=quota,
-                required_percent=required_percent, marks_12=profile.marks_12,
+                program, college, channel, prefs, route.pop("category", category), status,
+                distance_km, want_states, marks_12=profile.marks_12, **route,
             ))
+
+        # Said only when it cost the student something. A commerce applicant has
+        # no use for a JEE rank, and telling them to add one is a false lead.
+        # A medical-only search has had its own NEET note above.
+        if rejected["needs_exam_rank"] and want_streams != {"medical"}:
+            notes.append(
+                "No entrance-exam rank was provided, so programmes that admit only on "
+                "an exam rank have been left out. Add a JEE, NEET or state CET rank to "
+                "see them as well."
+            )
+        if rejected["needs_exam_score"]:
+            notes.append(
+                "Central universities admit on a CUET score, so theirs have been left "
+                "out. Add your CUET score to see them as well."
+            )
 
         primary_exam = exam_used.most_common(1)[0][0] if exam_used else None
         return candidates, rejected, notes, primary_exam
+
+    @staticmethod
+    def _better_route(routes: List[Dict], channel: str, marks_12: Optional[float]) -> Dict:
+        """
+        The admission route that serves the student best: the better label, then
+        the wider margin. A copy, so the caller can take it apart.
+        """
+        def quality(route: Dict) -> Tuple[int, float]:
+            safety = F.admission_safety(
+                channel=channel,
+                student_rank=route.get("student_rank"),
+                closing_rank=route.get("closing_rank"),
+                marks_12=marks_12,
+                required_percent=route.get("required_percent"),
+                reach_margin=REACH_MARGIN,
+            )
+            return STATUS_PREFERENCE[route["status"]], safety
+
+        return dict(max(routes, key=quality))
 
     @staticmethod
     def _candidate(program, college, channel, prefs, category, status, distance_km,
@@ -502,10 +580,20 @@ class Recommender:
         weights_out = {name: round(float(value), 6) for name, value in zip(FEATURE_ORDER, w)}
 
         if not candidates:
-            notes.append(
-                "No programme in the dataset satisfied every hard constraint. "
-                "Try widening the branch list, raising the fee limit or the distance limit."
-            )
+            # Only the filters that removed something, and never the budget:
+            # that one ranks courses lower but does not remove any.
+            fixes = [words for key, words in (
+                ("branch", "adding more courses"),
+                ("college_type", "allowing more types of institute"),
+                ("state", "allowing more states"),
+                ("distance_limit", "allowing a longer distance"),
+                ("no_hostel", "dropping the hostel requirement"),
+            ) if rejected[key]]
+            if fixes:
+                notes.append("Your own filters removed some courses. Try " + " or ".join(fixes) + ".")
+            elif not (rejected["needs_exam_rank"] or rejected["needs_exam_score"]):
+                notes.append("Every course you asked for was out of reach of your marks and rank "
+                             "last year.")
             return RecommendResponse(
                 results=[],
                 meta=RecommendMeta(
@@ -525,11 +613,11 @@ class Recommender:
         Xw = X * sqrt_w
         ideal = (np.ones(len(FEATURE_ORDER)) * sqrt_w).reshape(1, -1)
 
-        # Query more neighbours than requested: the post-ranking adjustment and
-        # diversity layers can reorder and drop results, so the final top-k is
-        # cut afterwards rather than taken straight from the KNN query.
-        n_query = min(len(candidates), max(request.k * 4, request.k + 25))
-        knn = NearestNeighbors(n_neighbors=n_query, metric="euclidean")
+        # Rank every eligible programme, not just the nearest few. The budget
+        # penalty and the diversity cap below reorder the list, so cutting the
+        # KNN query short would drop affordable courses before the penalty on
+        # the unaffordable ones had been applied. The pool is a few hundred rows.
+        knn = NearestNeighbors(n_neighbors=len(candidates), metric="euclidean")
         knn.fit(Xw)
         distances, indices = knn.kneighbors(ideal)
 
@@ -550,14 +638,24 @@ class Recommender:
 
         # The budget is a soft preference (a penalty, not a filter), so a tight
         # budget can leave every result above it. Say so rather than letting the
-        # list look like a set of affordable options.
-        if prefs.max_annual_fee_inr and results and all(
-                "above_budget" in r.flags for r in results):
-            notes.append(
-                f"None of the courses you can join fit your budget of "
-                f"Rs {_inr(prefs.max_annual_fee_inr)} a year. These are the closest options, "
-                f"each marked 'Above your budget'."
-            )
+        # list look like a set of affordable options - and say which of the two
+        # reasons it is, because one of them the student can do something about.
+        if results and all("above_budget" in r.flags for r in results):
+            budget = f"Rs {_inr(prefs.max_annual_fee_inr)} a year"
+            if prefs.hostel_required:
+                budget += ", hostel included"
+            affordable = sum(1 for c in candidates if not self._over_budget(c, prefs))
+            if affordable:
+                notes.append(
+                    f"{affordable} of the courses you can join fit your budget of {budget}, but "
+                    f"they score lower on your other priorities. Move the fees slider up to "
+                    f"see them first."
+                )
+            else:
+                notes.append(
+                    f"None of the courses you can join fit your budget of {budget}. These are "
+                    f"the closest options, each marked 'Above your budget'."
+                )
 
         return RecommendResponse(
             results=results,
@@ -600,12 +698,23 @@ class Recommender:
         return (picked + skipped)[:k]
 
     @staticmethod
-    def _adjust(base_score: float, candidate: Dict, profile: StudentProfile,
+    def _over_budget(candidate: Dict, prefs: Preferences) -> bool:
+        """
+        Whether a year costs more than the student said they can spend.
+
+        Measured on the same figure the fees factor uses, so a student who needs
+        a hostel has its fee counted here too. Otherwise a card can call itself
+        affordable on tuition alone while being scored as unaffordable.
+        """
+        budget = prefs.max_annual_fee_inr
+        return budget is not None and candidate["first_year_cost_inr"] > budget
+
+    def _adjust(self, base_score: float, candidate: Dict, profile: StudentProfile,
                 prefs: Preferences) -> Tuple[float, List[str]]:
         score = base_score
         flags: List[str] = []
 
-        if prefs.max_annual_fee_inr and candidate["annual_fee_inr"] > prefs.max_annual_fee_inr:
+        if self._over_budget(candidate, prefs):
             score *= OVER_BUDGET_PENALTY
             flags.append("above_budget")
         if candidate["in_preferred_state"]:
@@ -626,50 +735,75 @@ class Recommender:
     # Explanations
     # ------------------------------------------------------------------
 
-    def _phrase(self, feature: str, candidate: Dict, prefs: Preferences) -> str:
+    @staticmethod
+    def _cost_phrase(candidate: Dict, prefs: Preferences) -> str:
+        """The yearly cost the budget is compared with, saying when it includes the hostel."""
+        what = "Fees and hostel" if prefs.hostel_required and candidate["hostel_fee_inr"] else "Fees"
+        return f"{what} of Rs {_inr(candidate['first_year_cost_inr'])}/year"
+
+    def _phrase(self, feature: str, candidate: Dict, prefs: Preferences, score: float) -> str:
+        """
+        One factor as a sentence. Praise ("only", "strong", "well-rated") is used
+        only where the number earns it; otherwise the number is simply stated,
+        because a card may have to describe its best factor even when that
+        factor is ordinary.
+        """
         college = candidate["college"]
+        strong = score >= STRENGTH_THRESHOLD
         if feature == "cutoff_safety":
+            reach = candidate["status"] == "Reach"
+            category = CATEGORY_NAMES.get(candidate["category"], candidate["category"])
             if candidate["closing_rank"] and candidate["student_rank"]:
-                return (f"Your rank {candidate['student_rank']:,} clears the "
-                        f"{candidate['category']} {candidate['quota']} closing rank of "
-                        f"{candidate['closing_rank']:,}")
+                quota = QUOTA_NAMES.get(candidate["quota"], candidate["quota"])
+                return (f"Your rank {_inr(candidate['student_rank'])} "
+                        f"{'is just past' if reach else 'clears'} the "
+                        f"{category} {quota} closing rank of "
+                        f"{_inr(candidate['closing_rank'])}")
+            clears = "is just under" if reach else "clears"
             if candidate["exam_score"] is not None and candidate["required_score"]:
                 scale = f"/{int(candidate['score_max'])}" if candidate["score_max"] else ""
                 return (f"Your {candidate['score_source'] or 'entrance'} score of "
-                        f"{candidate['exam_score']:.0f}{scale} clears the "
-                        f"{candidate['category']} allocation score of "
+                        f"{candidate['exam_score']:.0f}{scale} {clears} the "
+                        f"{category} allocation score of "
                         f"{candidate['required_score']:.0f}")
             if candidate["required_percent"] and candidate["marks_12"] is not None:
                 if candidate["channel"] == F.CHANNEL_DIRECT:
-                    return (f"Direct admission: your {candidate['marks_12']:.0f}% clears the "
+                    return (f"Direct admission: your {candidate['marks_12']:.0f}% {clears} the "
                             f"{candidate['required_percent']:.0f}% eligibility requirement")
                 if candidate["channel"] == F.CHANNEL_EXAM_OR_MERIT:
                     return (f"Admits on class 12 marks, no JEE rank needed: your "
-                            f"{candidate['marks_12']:.0f}% clears the "
+                            f"{candidate['marks_12']:.0f}% {clears} the "
                             f"{candidate['required_percent']:.0f}% requirement")
-                return (f"Your {candidate['marks_12']:.0f}% in class 12 clears the "
-                        f"{candidate['category']} merit cutoff of "
+                return (f"Your {candidate['marks_12']:.0f}% in class 12 {clears} the "
+                        f"{category} merit cutoff of "
                         f"{candidate['required_percent']:.0f}%")
             if candidate["channel"] == F.CHANNEL_DIRECT:
                 return "Admits directly on class 12 marks, with no entrance exam"
-            return "Admission chance looks reasonable"
+            return "No cutoff to compare you with for this course"
         if feature == "distance":
             if candidate["distance_km"] is not None:
-                return (f"Only {_display_km(candidate['distance_km'])} km from home "
-                        f"({college['city']})")
+                km = _display_km(candidate["distance_km"])
+                if round(candidate["distance_km"], 1) < 1:  # the card prints "< 1 km"
+                    return f"Less than 1 km from home ({college['city']})"
+                return f"{'Only ' if km <= NEARBY_KM else ''}{_inr(km)} km from home ({college['city']})"
             return f"Located in {college['city']}, {college['state']}"
         if feature == "fees":
-            fee = _inr(candidate["annual_fee_inr"])
-            if prefs.max_annual_fee_inr and candidate["annual_fee_inr"] <= prefs.max_annual_fee_inr:
-                return f"Fees of Rs {fee}/year sit inside your budget"
-            return f"Low fees for this tier at Rs {fee}/year"
+            cost = self._cost_phrase(candidate, prefs)
+            if prefs.max_annual_fee_inr and not self._over_budget(candidate, prefs):
+                return f"{cost} sit inside your budget"
+            if prefs.max_annual_fee_inr is None and candidate["first_year_cost_inr"] <= LOW_FEE_INR:
+                return f"Low cost: {cost[0].lower()}{cost[1:]}"
+            return cost
         if feature == "placement":
             placement = college.get("placement", {})
-            return (f"Strong placements: {placement.get('placement_percent')}% placed, "
+            return (f"{'Strong placements' if strong else 'Placements'}: "
+                    f"{placement.get('placement_percent')}% placed, "
                     f"median Rs {placement.get('median_package_lpa')} LPA")
         if feature == "environment":
             rating = F.average_environment_rating(college.get("environment", {}))
-            return f"Well-rated campus environment ({rating}/5)"
+            if rating >= WELL_RATED:
+                return f"Well-rated campus environment ({rating}/5)"
+            return f"Campus environment rated {rating}/5"
         if feature == "reputation":
             accreditation = college.get("accreditation", {})
             bits = []
@@ -677,7 +811,9 @@ class Recommender:
                 bits.append(f"NIRF #{accreditation['nirf_rank']}")
             if accreditation.get("naac_grade"):
                 bits.append(f"NAAC {accreditation['naac_grade']}")
-            return "Well established: " + ", ".join(bits) if bits else "Established institution"
+            if not bits:
+                return f"Established in {college['established']}" if college.get("established") else ""
+            return f"{'Well established' if strong else 'Accreditation'}: {', '.join(bits)}"
         return ""
 
     @staticmethod
@@ -689,15 +825,23 @@ class Recommender:
         closing rank is labelled Safe yet still scores lower than the student's
         other options. Saying "this is a reach" on a Safe card contradicts the
         label, so the wording follows the status.
+
+        The measure follows the figures on the card rather than the channel: a
+        university that admits on a JEE rank or on marks is showing only one of
+        them, and open admission has a minimum mark rather than a cutoff list.
         """
         status = candidate.get("status")
         channel = candidate["channel"]
+        if status == "Unknown":
+            return "There is no cutoff to compare you with, so check your chances with the college"
         if channel == F.CHANNEL_EXAM_SCORE:
             measure, cutoff = "entrance score", "last year's allocation score"
-        elif channel in (F.CHANNEL_MERIT_12, F.CHANNEL_DIRECT):
+        elif candidate["closing_rank"]:
+            measure, cutoff = "rank", "last year's closing rank"
+        elif channel == F.CHANNEL_MERIT_12:
             measure, cutoff = "class 12 percentage", "last year's merit cutoff"
         else:
-            measure, cutoff = "rank", "last year's closing rank"
+            measure, cutoff = "class 12 percentage", "the minimum they ask for"
         if status == "Reach":
             where = "just past" if measure == "rank" else "just under"
             return f"Your {measure} is {where} {cutoff}, so this is a reach"
@@ -711,13 +855,13 @@ class Recommender:
             return self._safety_tradeoff(candidate)
         if feature == "distance":
             if candidate["distance_km"] is not None:
-                return f"It is {_display_km(candidate['distance_km']):,} km from home"
+                return f"It is {_inr(_display_km(candidate['distance_km']))} km from home"
             return "Location may be far from home"
         if feature == "fees":
-            fee = _inr(candidate["annual_fee_inr"])
-            if prefs.max_annual_fee_inr and candidate["annual_fee_inr"] > prefs.max_annual_fee_inr:
-                return f"Fees of Rs {fee}/year are above your stated budget"
-            return f"Fees of Rs {fee}/year are on the higher side"
+            cost = self._cost_phrase(candidate, prefs)
+            if self._over_budget(candidate, prefs):
+                return f"{cost} are above your stated budget"
+            return f"{cost} are on the higher side"
         if feature == "placement":
             placement = college.get("placement", {})
             return (f"Placement record is modest ({placement.get('placement_percent')}% placed, "
@@ -733,29 +877,48 @@ class Recommender:
                  prefs: Preferences) -> Tuple[List[str], Optional[str]]:
         """
         Strengths are the factors the student cares about *and* scores well on
-        (high w_i * x_i). The trade-off is the single largest contributor to the
-        distance from the ideal point, i.e. w_i * (1 - x_i)^2.
+        (high w_i * x_i). A slider set to zero means "leave this out", so that
+        factor is never offered as a reason. The trade-off is the largest
+        contributor to the distance from the ideal point, w_i * (1 - x_i)^2,
+        among the factors that are neither strengths nor already described:
+        a card says each thing once, and never both ways.
         """
         contributions = w * (1.0 - row) ** 2
         total = float(contributions.sum())
 
-        strength_order = np.argsort(-(w * row))
+        cared_about = [int(i) for i in np.argsort(-(w * row)) if w[i] > 0]
+        over_budget = self._over_budget(candidate, prefs)
+
+        def is_strength(index: int) -> bool:
+            if FEATURE_ORDER[index] == "fees" and over_budget:
+                # Good value for money can lift the score past the threshold,
+                # but a cost the student cannot meet is not a reason to go.
+                return False
+            return bool(row[index] >= STRENGTH_THRESHOLD)
+
         why: List[str] = []
-        for index in strength_order:
-            if row[index] < 0.55 or len(why) >= 2:
+        described = set()
+        for index in cared_about:
+            if len(why) >= 2 or not is_strength(index):
                 continue
-            phrase = self._phrase(FEATURE_ORDER[index], candidate, prefs)
+            phrase = self._phrase(FEATURE_ORDER[index], candidate, prefs, float(row[index]))
             if phrase:
                 why.append(phrase)
+                described.add(index)
         if not why:
-            phrase = self._phrase(FEATURE_ORDER[int(np.argmax(row))], candidate, prefs)
-            if phrase:
-                why.append(phrase)
+            # Nothing stands out, so describe the best of what they asked for.
+            for index in cared_about:
+                phrase = self._phrase(FEATURE_ORDER[index], candidate, prefs, float(row[index]))
+                if phrase:
+                    why.append(phrase)
+                    described.add(index)
+                    break
 
         tradeoff = None
-        if total > 1e-9:
-            worst = int(np.argmax(contributions))
-            if contributions[worst] / total >= 0.25 and row[worst] < 0.6:
+        weak = [i for i in cared_about if i not in described and not is_strength(i)]
+        if weak and total > 1e-9:
+            worst = max(weak, key=lambda i: contributions[i])
+            if contributions[worst] / total >= 0.25:
                 tradeoff = self._tradeoff_phrase(FEATURE_ORDER[worst], candidate, prefs)
         return why, tradeoff
 
@@ -787,6 +950,7 @@ class Recommender:
             score_max=candidate["score_max"],
             branch=program["branch"],
             branch_code=program["branch_code"],
+            branch_short=program.get("branch_short"),
             degree=program.get("degree", "B.Tech"),
             duration_years=float(program.get("duration_years") or 4),
             match_score=round(score, 1),
@@ -820,37 +984,60 @@ class Recommender:
     # ------------------------------------------------------------------
 
     def similar(self, program_id: str, k: int = 6) -> List[Dict]:
+        """
+        The nearest programmes at *other* colleges in the same stream: one per
+        college, the same course wherever the college teaches it.
+
+        Three of the five features describe the college, not the course, so a
+        plain nearest-neighbour query mostly returns the other branches of the
+        college the student is already looking at. The app shows this list under
+        "Similar colleges", and that is the question it has to answer.
+        """
         if self._static_nn is None or program_id not in self._static_index:
             return []
 
         index = self._static_index[program_id]
-        k_query = min(len(self.dataset.programs), k + 1)
-        distances, indices = self._static_nn.kneighbors(
-            self._static_matrix[index].reshape(1, -1), n_neighbors=k_query
-        )
-        max_distance = math.sqrt(len(STATIC_FEATURES))
+        this = self.dataset.programs[index]
+        distances, indices = self._static_nn.kneighbors(self._static_matrix[index].reshape(1, -1))
 
-        out = []
+        same_course, other_course = [], []
         for distance, neighbour_index in zip(distances[0], indices[0]):
-            if int(neighbour_index) == index:
-                continue
             program = self.dataset.programs[int(neighbour_index)]
-            college = program["college"]
-            out.append({
-                "program_id": program["program_id"],
-                "college_id": college["college_id"],
-                "name": college["name"],
-                "short_name": college.get("short_name"),
-                "branch": program["branch"],
-                "branch_code": program["branch_code"],
-                "city": college["city"],
-                "state": college["state"],
-                "type": college["type"],
-                "annual_fee_inr": program["annual_fee_inr"],
-                "nirf_rank": (college.get("accreditation") or {}).get("nirf_rank"),
-                "median_package_lpa": (college.get("placement") or {}).get("median_package_lpa"),
-                "similarity": round(100.0 * (1.0 - float(distance) / max_distance), 1),
-            })
-            if len(out) >= k:
+            if program["college_id"] == this["college_id"]:
+                continue
+            if program["college"].get("stream") != this["college"].get("stream"):
+                continue
+            matches = program["branch_code"] == this["branch_code"]
+            (same_course if matches else other_course).append((float(distance), program))
+
+        picked: Dict[str, Tuple[float, Dict]] = {}
+        for distance, program in same_course + other_course:
+            if len(picked) >= k:
                 break
-        return out
+            picked.setdefault(program["college_id"], (distance, program))
+
+        max_distance = math.sqrt(len(STATIC_FEATURES))
+        return [
+            self._neighbour(program, round(100.0 * (1.0 - distance / max_distance), 1))
+            for distance, program in sorted(picked.values(), key=lambda item: item[0])
+        ]
+
+    @staticmethod
+    def _neighbour(program: Dict, similarity: float) -> Dict:
+        college = program["college"]
+        return {
+            "program_id": program["program_id"],
+            "college_id": college["college_id"],
+            "name": college["name"],
+            "short_name": college.get("short_name"),
+            "branch": program["branch"],
+            "branch_code": program["branch_code"],
+            "branch_short": program.get("branch_short"),
+            "city": college["city"],
+            "state": college["state"],
+            "type": college["type"],
+            "annual_fee_inr": program["annual_fee_inr"],
+            "nirf_rank": (college.get("accreditation") or {}).get("nirf_rank"),
+            "median_package_lpa": (college.get("placement") or {}).get("median_package_lpa"),
+            "similarity": similarity,
+        }

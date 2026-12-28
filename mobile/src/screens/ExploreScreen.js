@@ -1,20 +1,28 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Typography';
 
 import { Button, Card, Chip, EmptyState, Notice, SearchField, SkeletonList } from '../components/ui';
 import { colleges as collegesApi } from '../api/endpoints';
-import { colors, formatInr, formatKm, formatLpa, spacing, typography } from '../theme';
+import { colors, radius, shadow, formatInr, formatKm, formatLpa, spacing, typography, fonts } from '../theme';
 
 const SORTS = [
-  { key: 'rank', label: 'By ranking' },
-  { key: 'fee', label: 'By fee' },
-  { key: 'placement', label: 'By placement' },
+  { key: 'rank', label: 'Ranking' },
+  { key: 'fee', label: 'Fee' },
+  { key: 'placement', label: 'Placement' },
   { key: 'name', label: 'A to Z' },
 ];
+
+/** The cheapest course's yearly fee, or null when no course has one listed. */
+function lowestFee(programs = []) {
+  const fees = programs.map((program) => program.annualFeeInr).filter((fee) => fee > 0);
+  return fees.length ? Math.min(...fees) : null;
+}
 
 export default function ExploreScreen({ navigation }) {
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState(null);
+  const [filtersFailed, setFiltersFailed] = useState(false);
   const [state, setState] = useState(null);
   const [type, setType] = useState(null);
   const [stream, setStream] = useState(null);
@@ -28,19 +36,28 @@ export default function ExploreScreen({ navigation }) {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const latestRequest = useRef(0);
 
-  useEffect(() => {
+  const loadFilters = useCallback(() => {
+    setFiltersFailed(false);
     collegesApi
       .filters()
       .then(setFilters)
-      .catch(() => setFilters(null));
+      .catch(() => setFiltersFailed(true));
   }, []);
+
+  useEffect(loadFilters, [loadFilters]);
 
   const load = useCallback(
     async (nextPage = 1) => {
-      if (nextPage === 1) setLoading(true);
-      else setLoadingMore(true);
+      // Answers can arrive out of order. Only the newest request is shown, or
+      // the results for "de" could replace the ones for "delhi".
+      latestRequest.current += 1;
+      const thisRequest = latestRequest.current;
+      setLoading(nextPage === 1);
+      setLoadingMore(nextPage > 1);
       setError(null);
 
       try {
@@ -54,16 +71,20 @@ export default function ExploreScreen({ navigation }) {
           page: nextPage,
           limit: 20,
         });
+        if (thisRequest !== latestRequest.current) return;
         setItems((prev) => (nextPage === 1 ? data.items : [...prev, ...data.items]));
         setPage(data.page);
         setTotalPages(data.totalPages);
         setTotal(data.total);
       } catch (err) {
+        if (thisRequest !== latestRequest.current) return;
+        // The colleges on screen belong to the previous search, so they go.
+        if (nextPage === 1) setItems([]);
         setError(err.message);
-      } finally {
-        setLoading(false);
-        setLoadingMore(false);
       }
+      setLoading(false);
+      setLoadingMore(false);
+      setRefreshing(false);
     },
     [search, state, type, stream, branch, sort]
   );
@@ -76,23 +97,27 @@ export default function ExploreScreen({ navigation }) {
 
   const activeFilterCount = [state, type, stream, branch].filter(Boolean).length;
 
-  if (loading && items.length === 0 && !error) {
-    return (
-      <View style={[styles.container, styles.content]}>
-        <SkeletonList count={4} />
-      </View>
-    );
-  }
-
   return (
     <FlatList
       style={styles.container}
       contentContainerStyle={styles.content}
       data={items}
       keyExtractor={(item) => item.collegeId}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            load(1);
+          }}
+          tintColor={colors.primary}
+        />
+      }
       onEndReachedThreshold={0.4}
       onEndReached={() => {
-        if (!loadingMore && page < totalPages) load(page + 1);
+        if (!loading && !loadingMore && !error && page < totalPages) load(page + 1);
       }}
       ListHeaderComponent={
         <View>
@@ -104,6 +129,7 @@ export default function ExploreScreen({ navigation }) {
 
           <View style={styles.row}>
             <Button
+              icon="options-outline"
               title={activeFilterCount ? `Filters (${activeFilterCount})` : 'Filters'}
               variant="secondary"
               onPress={() => setShowFilters((value) => !value)}
@@ -122,6 +148,17 @@ export default function ExploreScreen({ navigation }) {
               />
             ) : null}
           </View>
+
+          {showFilters && !filters ? (
+            <View>
+              <Notice tone={filtersFailed ? 'danger' : 'info'}>
+                {filtersFailed ? 'The filters could not be loaded.' : 'Loading the filters...'}
+              </Notice>
+              {filtersFailed ? (
+                <Button title="Try again" variant="ghost" onPress={loadFilters} />
+              ) : null}
+            </View>
+          ) : null}
 
           {showFilters && filters ? (
             <Card style={styles.filterCard}>
@@ -156,7 +193,7 @@ export default function ExploreScreen({ navigation }) {
                 {filters.branches?.map((option) => (
                   <Chip
                     key={option.code}
-                    label={option.code}
+                    label={option.short || option.code}
                     small
                     selected={branch === option.code}
                     onPress={() => setBranch(branch === option.code ? null : option.code)}
@@ -179,8 +216,8 @@ export default function ExploreScreen({ navigation }) {
             </Card>
           ) : null}
 
-          {/* Sorting is a segmented row with a state dot, so it no longer looks
-              like the filter chips above it. */}
+          {/* Sorting is one segmented control, because exactly one is always on.
+              That also keeps it apart from the filter chips above it. */}
           <View style={styles.segs}>
             {SORTS.map((option) => {
               const on = sort === option.key;
@@ -189,18 +226,21 @@ export default function ExploreScreen({ navigation }) {
                   key={option.key}
                   onPress={() => setSort(option.key)}
                   accessibilityRole="radio"
-                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`Sort by ${option.label}`}
+                  accessibilityState={{ checked: on }}
                   style={[styles.seg, on && styles.segOn]}
                 >
-                  {on ? <View style={styles.segDot} /> : null}
                   <Text style={[styles.segText, on && styles.segTextOn]}>{option.label}</Text>
                 </Pressable>
               );
             })}
           </View>
 
-          {error ? <Notice tone="danger">{error}</Notice> : null}
-          <Text style={styles.count}>{total} colleges</Text>
+          {items.length ? (
+            <Text style={styles.count}>
+              {total} {total === 1 ? 'college' : 'colleges'}
+            </Text>
+          ) : null}
         </View>
       }
       renderItem={({ item }) => (
@@ -220,12 +260,9 @@ export default function ExploreScreen({ navigation }) {
               <Text style={styles.statStrong}>{item.programs?.length || 0}</Text> course
               {item.programs?.length === 1 ? '' : 's'}
             </Text>
-            {item.programs?.length ? (
+            {lowestFee(item.programs) ? (
               <Text style={styles.stat}>
-                from{' '}
-                <Text style={styles.statStrong}>
-                  {formatInr(Math.min(...item.programs.map((p) => p.annualFeeInr || Infinity)))}
-                </Text>
+                from <Text style={styles.statStrong}>{formatInr(lowestFee(item.programs))}</Text>
               </Text>
             ) : null}
             {item.placement?.medianPackageLpa ? (
@@ -242,18 +279,32 @@ export default function ExploreScreen({ navigation }) {
         </Card>
       )}
       ListEmptyComponent={
-        !loading ? (
+        loading ? (
+          <SkeletonList count={4} />
+        ) : error ? (
+          <EmptyState
+            title="Could not load colleges"
+            message={error}
+            actionLabel="Try again"
+            onAction={() => load(1)}
+          />
+        ) : (
           <EmptyState
             title="No colleges matched"
             message="Try a different search term or clear the filters."
           />
-        ) : null
+        )
       }
       ListFooterComponent={
         loadingMore ? (
           <Text style={styles.footer}>Loading more...</Text>
+        ) : error && items.length ? (
+          <View>
+            <Notice tone="danger">{error}</Notice>
+            <Button title="Load more" variant="secondary" onPress={() => load(page + 1)} />
+          </View>
         ) : page >= totalPages && items.length ? (
-          <Text style={styles.footer}>That is all {total} of them.</Text>
+          <Text style={styles.footer}>That is all of them.</Text>
         ) : null
       }
     />
@@ -262,35 +313,42 @@ export default function ExploreScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.lg, paddingBottom: spacing.xxl },
-  row: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md },
-  filterButton: { flex: 1, marginRight: spacing.sm },
+  content: { padding: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.xxl },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginVertical: spacing.sm },
+  filterButton: { flex: 1 },
   filterCard: { marginBottom: spacing.md },
   filterLabel: { ...typography.label, marginBottom: spacing.sm, marginTop: spacing.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap' },
   count: { ...typography.caption, marginBottom: spacing.md },
   card: { marginBottom: spacing.md },
   meta: { ...typography.caption, marginTop: 2 },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.sm },
-  stat: { fontSize: 11.5, color: colors.textMuted, marginRight: spacing.md, marginTop: 2 },
-  statStrong: { color: colors.text, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  name: { fontSize: 14.5, fontWeight: '700', letterSpacing: -0.3, color: colors.text, lineHeight: 19 },
-  segs: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.xs },
-  seg: {
+  stats: {
     flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 34,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    marginRight: 7,
-    marginBottom: 7,
+    flexWrap: 'wrap',
+    marginTop: spacing.md,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
   },
-  segOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  segDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.white, marginRight: 6 },
-  segText: { fontSize: 12.5, fontWeight: '600', color: colors.textMuted },
-  segTextOn: { color: colors.white },
+  stat: { fontSize: 13, lineHeight: 18, color: colors.textMuted, marginRight: spacing.md, marginTop: 2 },
+  statStrong: { color: colors.text, fontFamily: fonts.semibold, fontVariant: ['tabular-nums'] },
+  name: { fontSize: 18, fontFamily: fonts.displayMedium, color: colors.text, lineHeight: 24 },
+  segs: {
+    flexDirection: 'row',
+    padding: spacing.xs,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surfaceMuted,
+    marginBottom: spacing.lg,
+  },
+  seg: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 40,
+    borderRadius: radius.md,
+  },
+  segOn: { backgroundColor: colors.surface, ...shadow.card },
+  segText: { fontSize: 14, fontFamily: fonts.medium, color: colors.textMuted },
+  segTextOn: { color: colors.primaryDark, fontFamily: fonts.semibold },
   footer: { ...typography.caption, textAlign: 'center', paddingVertical: spacing.lg },
 });

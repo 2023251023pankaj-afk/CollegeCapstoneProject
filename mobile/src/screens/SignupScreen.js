@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
+import { Text } from '../components/Typography';
 
-import { Button, Field, Notice } from '../components/ui';
-import { colors, spacing, typography } from '../theme';
+import { Button, Field, FormScreen, Notice, useBottomPadding } from '../components/ui';
+import { spacing, typography } from '../theme';
 import { useAuth } from '../store/useAuth';
 
 export default function SignupScreen({ navigation }) {
   const signUp = useAuth((state) => state.signUp);
+  const bottomPadding = useBottomPadding();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -44,14 +46,11 @@ export default function SignupScreen({ navigation }) {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <FormScreen>
+      <ScrollView contentContainerStyle={[styles.content, bottomPadding]} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>Create your account</Text>
         <Text style={styles.subtitle}>
-          Next you will add your marks, rank and preferences - it takes about two minutes.
+          Next come your marks, rank and preferences, about two minutes in all.
         </Text>
 
         {error ? <Notice tone="danger">{error}</Notice> : null}
@@ -70,10 +69,9 @@ export default function SignupScreen({ navigation }) {
           value={password}
           onChangeText={setPassword}
           placeholder="Create a password"
-          hint="At least 8 characters"
+          hint="At least 8 characters, with a letter and a digit"
           secureTextEntry
           autoCapitalize="none"
-          hint="Needs at least one letter and one digit."
         />
         <Field
           label="Confirm password"
@@ -92,12 +90,11 @@ export default function SignupScreen({ navigation }) {
           style={{ marginTop: spacing.sm }}
         />
       </ScrollView>
-    </KeyboardAvoidingView>
+    </FormScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.xl, paddingBottom: spacing.xxl },
   title: { ...typography.display, marginTop: spacing.md },
   subtitle: { ...typography.bodyMuted, marginTop: spacing.xs, marginBottom: spacing.xl, lineHeight: 21 },

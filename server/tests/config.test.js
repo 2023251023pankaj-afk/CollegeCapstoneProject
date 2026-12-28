@@ -7,10 +7,14 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const config = require('../src/config');
+
+const CONFIG = path.join(__dirname, '..', 'src', 'config', 'index.js');
 
 test('the dataset path resolves to a file that exists', () => {
   assert.ok(
@@ -48,12 +52,36 @@ test('sensible defaults are present', () => {
   assert.ok(config.jwtExpiresIn);
 });
 
-test('the production guard rejects the development JWT secret', () => {
-  // The guard lives at module load, so re-check the rule directly rather than
-  // reloading the module with NODE_ENV=production mid-suite.
-  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'config', 'index.js'), 'utf8');
-  assert.match(source, /production/);
-  assert.match(source, /JWT_SECRET must be set in production/);
+/** Load the config in a process of its own, because it reads the environment once. */
+function loadConfig(env, expression = '1') {
+  return spawnSync(
+    process.execPath,
+    ['-e', `const c = require(${JSON.stringify(CONFIG)}); console.log(JSON.stringify(${expression}))`],
+    { env: { PATH: process.env.PATH, ...env }, cwd: os.tmpdir(), encoding: 'utf8' }
+  );
+}
+
+test('production refuses to start on a secret that is published in the repository', () => {
+  for (const secret of ['development-only-insecure-secret', 'replace-this-with-a-long-random-secret']) {
+    const run = loadConfig({ NODE_ENV: 'production', JWT_SECRET: secret });
+    assert.notEqual(run.status, 0, `started with ${secret}`);
+    assert.match(run.stderr, /JWT_SECRET must be set in production/);
+  }
+  assert.equal(loadConfig({ NODE_ENV: 'production', JWT_SECRET: 'a-private-value' }).status, 0);
+});
+
+test('the placeholder in .env.example is one of the refused secrets', () => {
+  const example = fs.readFileSync(path.join(__dirname, '..', '.env.example'), 'utf8');
+  const [, secret] = example.match(/^JWT_SECRET=(.+)$/m);
+  assert.notEqual(loadConfig({ NODE_ENV: 'production', JWT_SECRET: secret.trim() }).status, 0);
+});
+
+test('proxy headers are only believed where a proxy is expected', () => {
+  // Trusting them without a proxy lets a client pick the address the sign-in
+  // limiter counts it under, which switches the limiter off.
+  const hops = (env) => Number(loadConfig({ JWT_SECRET: 'x', ...env }, 'c.trustProxy').stdout);
+  assert.equal(hops({ NODE_ENV: 'development', TRUST_PROXY: '0' }), 0);
+  assert.equal(hops({ NODE_ENV: 'production', TRUST_PROXY: '2' }), 2);
 });
 
 test('localhost is normalised to 127.0.0.1 so IPv6-first resolution cannot break the ML call', () => {

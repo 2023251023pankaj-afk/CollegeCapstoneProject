@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Typography';
 import { Ionicons } from '@expo/vector-icons';
 
-import { EmptyState, Loading, Notice } from '../components/ui';
+import { EmptyState, Loading, Notice, useBottomPadding } from '../components/ui';
 import { colleges as collegesApi } from '../api/endpoints';
-import { colors, formatInr, radius, spacing, typography } from '../theme';
+import { colors, formatInr, formatKm, radius, spacing, typography, fonts } from '../theme';
 
 /*
  * Compare, laid out for a phone.
@@ -27,7 +28,7 @@ const SECTIONS = [
 const HIDDEN_ROWS = new Set(['location']);
 
 // One colour per college, used for its dot in the summary and in every row.
-const COLUMN_COLORS = ['#4F46E5', '#C2410C', '#0F766E', '#BE185D'];
+const COLUMN_COLORS = [colors.primary, colors.warning, colors.open, colors.textMuted];
 
 function formatValue(value, format, compact) {
   if (value === null || value === undefined || value === '') return '--';
@@ -39,18 +40,22 @@ function formatValue(value, format, compact) {
     case 'lpa':
       return `${n.toFixed(1)} LPA`;
     case 'percent':
-      return `${Math.round(n)}%`;
+      return `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
     case 'rating':
       return `${n.toFixed(1)} / 5`;
     case 'km':
-      if (n < 1) return '< 1 km';
-      return n < 10 ? `${n.toFixed(1)} km` : `${Math.round(n)} km`;
+      return formatKm(n);
     case 'rank':
       return formatInr(value).replace('Rs ', '');
     default:
       return String(value);
   }
 }
+
+const shownValues = (row) => row.values.map((value) => formatValue(value, row.format, false));
+
+/** Judged on what is printed: 12.01 and 12.04 LPA read the same, so nobody wins. */
+const isSameForAll = (row) => new Set(shownValues(row)).size === 1;
 
 /** Server rows carry bestIndexes; fall back for an older API. */
 function winnersOf(row) {
@@ -63,9 +68,13 @@ export default function CompareScreen({ route }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const bottomPadding = useBottomPadding();
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
+    setError(null);
     collegesApi
       .compare(programIds)
       .then((response) => active && setData(response))
@@ -74,14 +83,14 @@ export default function CompareScreen({ route }) {
     return () => {
       active = false;
     };
-  }, [programIds]);
+  }, [programIds, attempt]);
 
   const prepared = useMemo(() => {
     if (!data) return null;
     const rows = (data.rows || []).filter(
       (row) => !HIDDEN_ROWS.has(row.key) && row.values.some((v) => v !== null && v !== undefined && v !== '')
     );
-    const scored = rows.filter((row) => row.betterWhen);
+    const scored = rows.filter((row) => row.betterWhen && !isSameForAll(row));
     const wins = (data.columns || []).map((_, index) =>
       scored.filter((row) => winnersOf(row).includes(index)).length
     );
@@ -94,19 +103,34 @@ export default function CompareScreen({ route }) {
 
   if (loading) return <Loading label="Building the comparison..." />;
   if (error || !data || !prepared) {
-    return <EmptyState title="Could not compare these" message={error || 'No data returned.'} />;
+    return (
+      <EmptyState
+        title="Could not compare these"
+        message={error || 'No data returned.'}
+        actionLabel="Try again"
+        onAction={() => setAttempt((count) => count + 1)}
+      />
+    );
   }
 
   const { columns, missing, cutoffYear, quotaNote } = data;
   const { wins, scoredCount, sections } = prepared;
   const topWins = Math.max(...wins);
   const leaders = wins.filter((w) => w === topWins).length;
+  const showsRanks = sections.some((section) => section.key === 'Cutoffs');
+  // Two courses at one college need the course to tell them apart.
+  const names = columns.map((column) =>
+    columns.filter((other) => other.shortName === column.shortName).length > 1
+      ? `${column.shortName} ${column.branchShort || column.branchCode}`
+      : column.shortName
+  );
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.container} contentContainerStyle={[styles.content, bottomPadding]}>
       <Text style={styles.title}>Side by side</Text>
       <Text style={styles.subtitle}>
-        Each row lists every college by name. A green tick marks the best one. Closing ranks are from {cutoffYear || 'the latest year'}.
+        Each row lists every college by name. A green tick marks the best one.
+        {showsRanks ? ` Closing ranks are from ${cutoffYear || 'the latest year'}.` : ''}
       </Text>
       {missing?.length ? (
         <Notice tone="warning">
@@ -127,15 +151,17 @@ export default function CompareScreen({ route }) {
               <View style={styles.summaryText}>
                 <Text style={styles.summaryName} numberOfLines={1}>{column.shortName}</Text>
                 <Text style={styles.summaryMeta} numberOfLines={1}>
-                  {column.branchCode} · {column.city}
+                  {column.branchShort || column.branchCode} · {column.city}
                 </Text>
               </View>
-              <View style={[styles.winPill, leading && styles.winPillLead]}>
-                {leading ? <Ionicons name="trophy" size={11} color={colors.white} /> : null}
-                <Text style={[styles.winText, leading && styles.winTextLead]}>
-                  {`best in ${wins[index]} of ${scoredCount}`}
-                </Text>
-              </View>
+              {scoredCount ? (
+                <View style={[styles.winPill, leading && styles.winPillLead]}>
+                  {leading ? <Ionicons name="checkmark" size={14} color={colors.success} /> : null}
+                  <Text style={[styles.winText, leading && styles.winTextLead]}>
+                    {`Best in ${wins[index]} of ${scoredCount}`}
+                  </Text>
+                </View>
+              ) : null}
             </View>
           );
         })}
@@ -144,15 +170,15 @@ export default function CompareScreen({ route }) {
       {sections.map((section) => (
         <View key={section.key} style={styles.section}>
           <View style={styles.sectionHead}>
-            <Ionicons name={section.icon} size={15} color={colors.primary} />
+            <Ionicons name={section.icon} size={18} color={colors.primary} />
             <Text style={styles.sectionTitle}>{section.title}</Text>
           </View>
 
           <View style={styles.sectionCard}>
             {section.rows.map((row, rowIndex) => {
               const winners = winnersOf(row);
-              const shown = row.values.map((v) => formatValue(v, row.format, false));
-              const allSame = shown.every((v) => v === shown[0]);
+              const shown = shownValues(row);
+              const allSame = isSameForAll(row);
               return (
                 <View
                   key={row.key}
@@ -182,8 +208,8 @@ export default function CompareScreen({ route }) {
                           style={[styles.valueLine, best && styles.valueLineBest]}
                         >
                           <View style={[styles.dot, { backgroundColor: COLUMN_COLORS[index % COLUMN_COLORS.length] }]} />
-                          <Text style={[styles.valueName, best && styles.valueNameBest]} numberOfLines={1}>
-                            {columns[index]?.shortName}
+                          <Text style={[styles.valueName, best && styles.valueNameBest]} numberOfLines={2}>
+                            {names[index]}
                           </Text>
                           <Text style={[styles.value, best && styles.valueBest]}>{shown[index]}</Text>
                           <View style={styles.tickSlot}>
@@ -200,14 +226,14 @@ export default function CompareScreen({ route }) {
         </View>
       ))}
 
-      <Text style={styles.footnote}>{quotaNote}</Text>
+      {quotaNote ? <Text style={styles.footnote}>{quotaNote}</Text> : null}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.lg, paddingBottom: spacing.xxl },
+  content: { padding: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.xxl },
 
   title: { ...typography.title },
   subtitle: { ...typography.bodyMuted, marginTop: spacing.xs, marginBottom: spacing.lg, lineHeight: 21 },
@@ -222,21 +248,21 @@ const styles = StyleSheet.create({
   summaryRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.md },
   summaryDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   summaryText: { flex: 1, minWidth: 0, marginLeft: spacing.sm, marginRight: spacing.sm },
-  summaryName: { fontSize: 15, fontWeight: '800', color: colors.text },
+  summaryName: { fontSize: 16, fontFamily: fonts.semibold, color: colors.text },
   summaryMeta: { ...typography.caption, marginTop: 1 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   winPill: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    paddingHorizontal: 9, paddingVertical: 4,
-    borderRadius: radius.pill, backgroundColor: colors.surfaceMuted,
+    paddingHorizontal: 8, paddingVertical: 4,
+    borderRadius: 6, backgroundColor: colors.surfaceMuted,
   },
-  winPillLead: { backgroundColor: colors.success },
-  winText: { fontSize: 11, fontWeight: '700', color: colors.textMuted },
-  winTextLead: { color: colors.white },
+  winPillLead: { backgroundColor: colors.successBg },
+  winText: { fontSize: 12, fontFamily: fonts.semibold, color: colors.textMuted },
+  winTextLead: { color: colors.success },
 
-  section: { marginTop: spacing.xl },
-  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: spacing.sm },
-  sectionTitle: { ...typography.label, color: colors.text },
+  section: { marginTop: spacing.xxl },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: spacing.sm },
+  sectionTitle: { ...typography.heading },
   sectionCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -248,27 +274,36 @@ const styles = StyleSheet.create({
   row: { paddingVertical: spacing.md },
   rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
   rowLabelLine: {
-    flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 6,
+    flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 8,
   },
-  rowLabel: { fontSize: 13.5, fontWeight: '700', color: colors.text },
-  rowHint: { fontSize: 11, color: colors.textLight },
+  rowLabel: { fontSize: 14, fontFamily: fonts.semibold, color: colors.text },
+  rowHint: { fontSize: 12, color: colors.textLight },
 
   valueLine: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 7,
+    paddingVertical: 8,
     paddingHorizontal: spacing.sm,
     borderRadius: radius.sm,
   },
   valueLineBest: { backgroundColor: colors.successBg },
   valueName: { flex: 1, minWidth: 0, marginLeft: spacing.sm, fontSize: 14, color: colors.textMuted },
-  valueNameBest: { color: colors.text, fontWeight: '600' },
-  value: { fontSize: 14.5, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] },
-  valueBest: { color: colors.success, fontWeight: '800' },
+  valueNameBest: { color: colors.text, fontFamily: fonts.semibold },
+  // A long answer ("JEE Main or class 12 marks") wraps, so it cannot squeeze the name.
+  value: {
+    maxWidth: '42%',
+    marginLeft: spacing.sm,
+    textAlign: 'right',
+    fontSize: 14,
+    fontFamily: fonts.semibold,
+    color: colors.text,
+    fontVariant: ['tabular-nums'],
+  },
+  valueBest: { color: colors.success, fontFamily: fonts.semibold },
   tickSlot: { width: 22, alignItems: 'flex-end' },
 
   sameLine: { flexDirection: 'row', alignItems: 'baseline', paddingHorizontal: spacing.sm, paddingVertical: 4 },
-  sameValue: { fontSize: 14.5, fontWeight: '700', color: colors.text },
+  sameValue: { fontSize: 14, fontFamily: fonts.semibold, color: colors.text },
   sameNote: { ...typography.caption, marginLeft: spacing.sm },
 
   footnote: { ...typography.caption, marginTop: spacing.lg, lineHeight: 18 },

@@ -24,7 +24,7 @@ test('a home location and a category are enough', () => {
 
 test('a student with no rank at all can still finish onboarding', () => {
   // Step 1 tells them in as many words to leave every rank blank if they have
-  // not sat the exam yet, and the recommender skips the cutoff check for them.
+  // not sat the exam yet. They are shown the courses that need no rank.
   const withoutRank = user({ category: 'OBC', home, exams: {}, marks10: 90, marks12: 95 });
   assert.equal(isOnboardingComplete(withoutRank), true);
 });

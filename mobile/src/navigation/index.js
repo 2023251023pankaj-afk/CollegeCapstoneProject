@@ -3,9 +3,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Loading } from '../components/ui';
-import { colors } from '../theme';
+import { colors, fonts } from '../theme';
 import { useAuth } from '../store/useAuth';
 
 import LoginScreen from '../screens/LoginScreen';
@@ -29,9 +30,10 @@ const Stack = createNativeStackNavigator();
 const Tabs = createBottomTabNavigator();
 
 const screenOptions = {
-  headerStyle: { backgroundColor: colors.surface },
-  headerTitleStyle: { fontWeight: '700', color: colors.text },
-  headerTintColor: colors.primary,
+  headerStyle: { backgroundColor: colors.background },
+  headerShadowVisible: false,
+  headerTitleStyle: { fontFamily: fonts.semibold, fontSize: 17, color: colors.text },
+  headerTintColor: colors.text,
   contentStyle: { backgroundColor: colors.background },
 };
 
@@ -47,8 +49,9 @@ function AuthStack() {
 
 /**
  * Onboarding is its own stack so a half-finished profile cannot reach the
- * results screen - the recommender needs a rank and a home location before it
- * can say anything useful.
+ * results screen - the recommender needs a category and a home location before
+ * it can say anything useful. A rank is optional: many courses admit on class 12
+ * marks.
  *
  * No native header here: each screen renders its own OnboardingHeader
  * (progress bar + title), which also owns the top safe-area inset. A native
@@ -66,13 +69,23 @@ function OnboardingStack() {
 }
 
 function MainTabs() {
+  const { bottom } = useSafeAreaInsets();
   return (
     <Tabs.Navigator
       screenOptions={({ route }) => ({
         ...screenOptions,
+        // The tab's name is the screen's title, so it is set like one.
+        headerTitleStyle: { fontFamily: fonts.display, fontSize: 24, letterSpacing: -0.4, color: colors.text },
+        headerTitleAlign: 'left',
         tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textLight,
-        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
+        tabBarInactiveTintColor: colors.textMuted,
+        tabBarStyle: {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.border,
+          height: 60 + bottom,
+          paddingTop: 4,
+        },
+        tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 12 },
         // Outline when idle, solid when selected. Colour alone is a weak
         // signal for which tab you are on - it fails in bright sunlight, on a
         // washed-out screen, and for anyone with a colour vision deficiency.
@@ -80,7 +93,7 @@ function MainTabs() {
         // hue, which is why every platform's own tab bar does it.
         tabBarIcon: ({ focused, color, size }) => {
           const icons = {
-            Recommend: 'sparkles',
+            Recommend: 'list',
             Explore: 'search',
             Shortlist: 'bookmark',
             Profile: 'person',
@@ -127,7 +140,7 @@ export default function RootNavigator() {
   const status = useAuth((state) => state.status);
   const onboardingComplete = useAuth((state) => state.user?.onboardingComplete);
 
-  if (status === 'loading') return <Loading label="Starting FindYourCollege..." />;
+  if (status === 'loading') return <Loading label="Opening FindYourCollege" />;
 
   return (
     <NavigationContainer>

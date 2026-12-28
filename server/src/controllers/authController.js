@@ -15,6 +15,10 @@ const {
 
 const SALT_ROUNDS = 10;
 
+// Compared against when the email is unknown, so that answer takes as long as a
+// wrong password does. A quick refusal would give away which emails exist.
+const UNKNOWN_USER_HASH = bcrypt.hashSync('no account has this password', SALT_ROUNDS);
+
 const register = asyncHandler(async (req, res) => {
   requireFields(req.body, ['name', 'email', 'password']);
 
@@ -44,11 +48,11 @@ const login = asyncHandler(async (req, res) => {
   const user = await User.findOne({ email }).select('+passwordHash');
   // Same message either way: telling an attacker which emails exist is free
   // information they should not get.
-  const invalid = () => res.status(401).json({ error: 'Incorrect email or password' });
-  if (!user) return invalid();
-
-  const matches = await bcrypt.compare(String(req.body.password), user.passwordHash);
-  if (!matches) return invalid();
+  const matches = await bcrypt.compare(
+    String(req.body.password),
+    user?.passwordHash || UNKNOWN_USER_HASH
+  );
+  if (!user || !matches) return res.status(401).json({ error: 'Incorrect email or password' });
 
   return res.json({ token: signToken(user), user: user.toSafeJSON() });
 });

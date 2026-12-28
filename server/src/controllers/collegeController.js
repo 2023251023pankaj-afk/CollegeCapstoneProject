@@ -7,24 +7,31 @@ const { distanceFromHome } = require('../utils/geo');
 const { parsePagination, ValidationError, cleanString } = require('../utils/validators');
 
 const SORTS = {
-  rank: { 'accreditation.nirfRank': 1 },
-  fee: { 'programs.0.annualFeeInr': 1 },
+  rank: { unranked: 1, 'accreditation.nirfRank': 1 },
+  // Ascending order on an array field goes by its smallest value, which is the
+  // "from Rs ..." figure the app prints on each card.
+  fee: { 'programs.annualFeeInr': 1 },
   name: { name: 1 },
   placement: { 'placement.medianPackageLpa': -1 },
 };
+
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The whole value, in any letter case, with nothing in it read as a pattern. */
+const exactly = (value) => new RegExp(`^${escapeRegex(String(value).trim())}$`, 'i');
 
 function buildQuery(query) {
   const filter = {};
 
   const search = cleanString(query.search, { maxLength: 80 });
   if (search) {
-    const pattern = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    const pattern = new RegExp(escapeRegex(search), 'i');
     filter.$or = [{ name: pattern }, { shortName: pattern }, { city: pattern }, { state: pattern }];
   }
 
-  if (query.state) filter.state = new RegExp(`^${String(query.state).trim()}$`, 'i');
-  if (query.type) filter.type = new RegExp(`^${String(query.type).trim()}$`, 'i');
-  if (query.stream) filter.stream = new RegExp(`^${String(query.stream).trim()}$`, 'i');
+  if (query.state) filter.state = exactly(query.state);
+  if (query.type) filter.type = exactly(query.type);
+  if (query.stream) filter.stream = exactly(query.stream);
   if (query.exam) filter.exam = String(query.exam).trim().toUpperCase();
 
   // Branch and fee live on the programme subdocuments, so they have to be
@@ -48,10 +55,21 @@ function buildQuery(query) {
 const listColleges = asyncHandler(async (req, res) => {
   const { page, limit, skip } = parsePagination(req.query, { defaultLimit: 20, maxLimit: 50 });
   const filter = buildQuery(req.query);
-  const sort = SORTS[req.query.sort] || SORTS.rank;
+  const sort = Object.hasOwn(SORTS, req.query.sort) ? SORTS[req.query.sort] : SORTS.rank;
 
   const [items, total] = await Promise.all([
-    College.find(filter).sort(sort).skip(skip).limit(limit).lean(),
+    College.aggregate([
+      { $match: filter },
+      // MongoDB puts a missing value before 1, so on its own the ranking would
+      // open with every college that has no NIRF rank at all.
+      { $addFields: { unranked: { $cond: [{ $gt: ['$accreditation.nirfRank', 0] }, 0, 1] } } },
+      // collegeId settles ties. Without it, colleges with equal values can swap
+      // places between requests, and one of them is shown twice or not at all.
+      { $sort: { ...sort, collegeId: 1 } },
+      { $skip: skip },
+      { $limit: limit },
+      { $project: { unranked: 0 } },
+    ]),
     College.countDocuments(filter),
   ]);
 
@@ -113,7 +131,8 @@ const getFilters = asyncHandler(async (req, res) => {
     states: states.sort(),
     types: types.sort(),
     streams: streams.sort(),
-    exams: exams.sort(),
+    // Colleges that admit on class 12 marks have no exam.
+    exams: exams.filter(Boolean).sort(),
     branches: branches.map((b) => ({
       code: b._id,
       name: b.name,
@@ -139,9 +158,11 @@ const getCollege = asyncHandler(async (req, res) => {
 });
 
 const compareColleges = asyncHandler(async (req, res) => {
-  const programIds = Array.isArray(req.body?.programIds) ? req.body.programIds : [];
+  const programIds = [...new Set(Array.isArray(req.body?.programIds) ? req.body.programIds : [])];
   if (programIds.length < 2 || programIds.length > 4) {
-    throw new ValidationError('Send between 2 and 4 programIds to compare', { field: 'programIds' });
+    throw new ValidationError('Send between 2 and 4 different programIds to compare', {
+      field: 'programIds',
+    });
   }
 
   const colleges = await College.find({ 'programs.programId': { $in: programIds } }).lean();
@@ -157,12 +178,15 @@ const compareColleges = asyncHandler(async (req, res) => {
     entries.push({ college, program: college.programs.find((p) => p.programId === programId) });
   }
 
-  if (!entries.length) {
-    return res.status(404).json({ error: 'None of those programmes were found', missing });
+  if (entries.length < 2) {
+    return res.status(404).json({
+      error: 'Fewer than two of those courses are still listed, so there is nothing to compare',
+      missing,
+    });
   }
 
   return res.json({
-    ...buildComparison(entries, req.user?.profile?.home),
+    ...buildComparison(entries, req.user?.profile?.home, req.user?.profile?.domicileState),
     missing,
   });
 });

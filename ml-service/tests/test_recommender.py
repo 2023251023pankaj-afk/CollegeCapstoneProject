@@ -11,9 +11,10 @@ import unittest
 from collections import Counter
 
 from app import config
+from app import features as F
 from app.data_loader import load_dataset
 from app.recommender import Recommender
-from app.schemas import RecommendRequest
+from app.schemas import FEATURE_ORDER, RecommendRequest
 
 from tests.fixtures import BASE_PROFILE, merit_dataset, mini_dataset, women_only_dataset
 
@@ -223,6 +224,13 @@ class TestEligibilityRules(unittest.TestCase):
         result = self._cse_result(profile)
         self.assertIsNotNone(result)
         self.assertEqual(result.category_used, "PWD")
+
+    def test_the_card_names_the_list_its_closing_rank_came_from(self):
+        """The fixture has no EWS list, so an EWS student is judged on GENERAL's."""
+        result = self._cse_result(dict(BASE_PROFILE, category="EWS",
+                                       exams={"JEE_MAIN": {"rank": 15000}}))
+        self.assertEqual(result.closing_rank, 20000)
+        self.assertEqual(result.category_used, "GENERAL")
 
     def test_no_rank_excludes_rank_based_programmes(self):
         """
@@ -586,6 +594,336 @@ class TestNotices(unittest.TestCase):
             profile={**self.home, "marks_12": 95, "exams": {"NEET_UG": {"rank": 20000}}},
             preferences={"streams": ["Medical"]}))
         self.assertFalse(any("NEET-UG rank" in n for n in response.meta.notes))
+
+
+class TestEitherRouteCards(unittest.TestCase):
+    """
+    Private universities that admit on a JEE rank *or* on class 12 marks. A card
+    used to mix the two: the closing rank came from one route and the label from
+    the other, so a rank past the cutoff could be shown as "Safe".
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.recommender = Recommender(load_dataset(config.COLLEGES_DATA_PATH))
+
+    def _cards(self):
+        for rank in (5000, 20000, 45000, 60000, 90000, 150000):
+            for marks in (62, 70, 85, 95):
+                for category in ("GENERAL", "OBC", "SC"):
+                    response = self.recommender.recommend(request_for(
+                        profile={"marks_12": marks, "exams": {"JEE_MAIN": {"rank": rank}},
+                                 "category": category, "domicile_state": "Uttar Pradesh"},
+                        preferences={"streams": ["Engineering"]}, k=50, max_per_college=0))
+                    yield from (r for r in response.results
+                                if r.admission_channel == "EXAM_OR_MERIT")
+
+    def test_the_label_matches_the_numbers_on_the_card(self):
+        checked = 0
+        for card in self._cards():
+            checked += 1
+            if card.closing_rank:
+                expected = F.rank_status(card.your_rank, card.closing_rank)
+            else:
+                expected = F.merit_status(card.your_marks_12, card.cutoff_percent_12)
+            self.assertEqual(card.rank_status, expected, card.program_id)
+        self.assertGreater(checked, 100)
+
+    def test_a_card_shows_one_route_only(self):
+        for card in self._cards():
+            self.assertFalse(card.closing_rank and card.cutoff_percent_12, card.program_id)
+
+    def test_a_card_never_says_clears_about_a_missed_cutoff(self):
+        for card in self._cards():
+            if card.closing_rank and card.your_rank > card.closing_rank:
+                self.assertFalse(any("clears" in reason for reason in card.why), card.why)
+
+
+class TestBudget(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.recommender = Recommender(load_dataset(config.COLLEGES_DATA_PATH))
+        cls.patna = {"marks_12": 92, "exams": {"JEE_MAIN": {"rank": 8000}},
+                     "home_lat": 25.5941, "home_lon": 85.1376, "domicile_state": "Bihar"}
+
+    def _recommend(self, k=10, weights=None, **preferences):
+        return self.recommender.recommend(request_for(
+            profile=dict(self.patna), weights=weights, k=k,
+            preferences={"streams": ["Engineering"], **preferences}))
+
+    def test_affordable_courses_far_down_the_ranking_are_still_counted(self):
+        """
+        Only the nearest 40 of this student's 169 courses used to be looked at,
+        and the six they could afford were not among them. The app then told
+        them that nothing fitted their budget.
+        """
+        ignores_fees = {"cutoff_safety": 1, "distance": 1, "fees": 0,
+                        "placement": 5, "environment": 3, "reputation": 5}
+        response = self._recommend(max_annual_fee_inr=20000, weights=ignores_fees)
+        self.assertGreater(response.meta.eligible_programs, 100)
+        notes = " ".join(response.meta.notes)
+        self.assertNotIn("None of the courses", notes)
+        if all("above_budget" in r.flags for r in response.results):
+            self.assertIn("6 of the courses you can join fit your budget", notes)
+
+    def test_the_note_never_claims_nothing_fits_when_something_does(self):
+        for budget in (10000, 20000, 50000, 80000, 120000):
+            for weights in ({}, {"fees": 0, "placement": 5, "reputation": 5}):
+                response = self._recommend(max_annual_fee_inr=budget, weights=weights)
+                everything = self._recommend(max_annual_fee_inr=budget, weights=weights, k=100)
+                if any("above_budget" not in r.flags for r in everything.results):
+                    self.assertFalse(any("None of the courses" in n for n in response.meta.notes))
+
+    def test_the_hostel_counts_towards_the_budget(self):
+        """The app promises this: 'hostel fees are counted in the cost'."""
+        for hostel in (False, True):
+            response = self._recommend(max_annual_fee_inr=150000, hostel_required=hostel, k=50)
+            for r in response.results:
+                cost = r.annual_fee_inr + (r.hostel_fee_inr if hostel else 0)
+                self.assertEqual(r.first_year_cost_inr, cost)
+                self.assertEqual("above_budget" in r.flags, cost > 150000, r.program_id)
+                if any("inside your budget" in reason for reason in r.why):
+                    self.assertLessEqual(cost, 150000)
+
+
+class TestExplanationsAreHonest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.recommender = Recommender(load_dataset(config.COLLEGES_DATA_PATH))
+
+    def _reasons(self, weights, **kwargs):
+        response = self.recommender.recommend(request_for(
+            profile={"marks_12": 88, "exams": {"JEE_MAIN": {"rank": 20000}},
+                     "home_lat": 25.5941, "home_lon": 85.1376, "domicile_state": "Bihar"},
+            preferences={"streams": ["Engineering"]}, weights=weights, k=30, **kwargs))
+        return [reason for r in response.results for reason in r.why]
+
+    def test_a_factor_set_to_zero_is_never_a_reason(self):
+        everything_but_distance = {name: 3 for name in FEATURE_ORDER if name != "distance"}
+        reasons = self._reasons({**everything_but_distance, "distance": 0})
+        self.assertTrue(reasons)
+        self.assertFalse([r for r in reasons if "km from home" in r])
+
+        reasons = self._reasons({name: (5 if name == "distance" else 0) for name in FEATURE_ORDER})
+        self.assertTrue(reasons)
+        self.assertTrue(all("km from home" in r for r in reasons), reasons[:3])
+
+    def test_only_is_kept_for_colleges_that_are_near(self):
+        reasons = self._reasons({"distance": 5})
+        said_only = [int(r.split()[1].replace(",", "")) for r in reasons if r.startswith("Only ")]
+        self.assertTrue(said_only)
+        self.assertLessEqual(max(said_only), 300)
+
+    def test_a_reach_card_never_says_the_cutoff_was_cleared(self):
+        response = Recommender(mini_dataset()).recommend(request_for(
+            profile=dict(BASE_PROFILE, exams={"JEE_MAIN": {"rank": 20500}}),
+            weights={name: (5 if name == "cutoff_safety" else 0) for name in FEATURE_ORDER},
+            k=10, max_per_college=0))
+        reach = [r for r in response.results if r.rank_status == "Reach"]
+        self.assertTrue(reach)
+        for r in reach:
+            self.assertFalse(any("clears" in reason for reason in r.why), r.why)
+
+    def test_a_card_never_praises_and_criticises_the_same_factor(self):
+        # JEE Main 8,000 used to get "Strong placements: 83% placed" and "Placement
+        # record is modest (83% placed)" on one card, for a score just over the line.
+        class NamesTheFactor(Recommender):
+            def _phrase(self, feature, *args):
+                return feature
+
+            def _tradeoff_phrase(self, feature, *args):
+                return feature
+
+        recommender = NamesTheFactor(load_dataset(config.COLLEGES_DATA_PATH))
+        warned = 0
+        for rank in (3000, 8000, 20000, 48000, 80000):
+            for budget in (None, 150000):
+                for favourite in FEATURE_ORDER:
+                    weights = {name: (5 if name == favourite else 2) for name in FEATURE_ORDER}
+                    for card in recommender.recommend(request_for(
+                            profile={"marks_12": 88, "exams": {"JEE_MAIN": {"rank": rank}},
+                                     "home_lat": 28.4744, "home_lon": 77.482,
+                                     "domicile_state": "Uttar Pradesh"},
+                            preferences={"streams": ["Engineering"],
+                                         "max_annual_fee_inr": budget},
+                            weights=weights, k=20)).results:
+                        self.assertNotIn(card.tradeoff, card.why, card.program_id)
+                        warned += bool(card.tradeoff)
+        self.assertTrue(warned, "cards should still name a weak point")
+
+    def test_one_slider_on_says_the_one_thing_once(self):
+        # Far enough down the list to reach colleges that score badly on distance.
+        weights = {name: (5 if name == "distance" else 0) for name in FEATURE_ORDER}
+        cards = self.recommender.recommend(request_for(
+            profile={"marks_12": 88, "exams": {"JEE_MAIN": {"rank": 25000}},
+                     "home_lat": 28.4744, "home_lon": 77.482, "domicile_state": "Uttar Pradesh"},
+            preferences={"streams": ["Engineering"]}, weights=weights, k=100,
+            max_per_college=0)).results
+        self.assertGreater(max(card.distance_km for card in cards), 1000)
+        for card in cards:
+            self.assertEqual(len(card.why), 1)
+            self.assertIsNone(card.tradeoff, card.program_id)
+
+    def test_ranks_and_lists_are_written_the_way_the_app_writes_them(self):
+        candidate = {"college": {}, "status": "Safe", "closing_rank": 119987,
+                     "student_rank": 48000, "category": "GENERAL", "quota": "AI"}
+        phrase = self.recommender._phrase("cutoff_safety", candidate, None, 0.8)
+        self.assertEqual(
+            phrase, "Your rank 48,000 clears the General all-India closing rank of 1,19,987")
+
+        # The card prints "< 1 km" here, so the sentence must not say "Only 0 km".
+        for km, said in ((0.04, "Less than 1 km from home (Pune)"),
+                         (0.94, "Less than 1 km from home (Pune)"),
+                         (0.96, "Only 1 km from home (Pune)"),
+                         (13.3, "Only 13 km from home (Pune)"),
+                         (1745.9, "1,746 km from home (Pune)")):
+            candidate = {"college": {"city": "Pune"}, "distance_km": km}
+            self.assertEqual(self.recommender._phrase("distance", candidate, None, 0.8), said)
+
+    def test_open_admission_is_not_described_as_a_merit_cutoff(self):
+        candidate = {"status": "Open", "channel": "DIRECT", "closing_rank": None}
+        self.assertNotIn("merit cutoff", Recommender._safety_tradeoff(candidate))
+
+
+class TestNotesFitTheStudent(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.recommender = Recommender(load_dataset(config.COLLEGES_DATA_PATH))
+
+    def _notes(self, stream, exams=None):
+        return " ".join(self.recommender.recommend(request_for(
+            profile={"marks_12": 85, "exams": exams or {}, "home_lat": 28.6, "home_lon": 77.2},
+            preferences={"streams": [stream]})).meta.notes)
+
+    def test_a_commerce_student_is_not_told_to_add_a_jee_rank(self):
+        self.assertNotIn("JEE", self._notes("Commerce", {"CUET_UG": {"score": 850}}))
+        self.assertNotIn("JEE", self._notes("Commerce"))
+
+    def test_a_missing_cuet_score_is_mentioned_where_it_matters(self):
+        self.assertIn("CUET score", self._notes("Commerce"))
+        self.assertNotIn("CUET score", self._notes("Commerce", {"CUET_UG": {"score": 850}}))
+        self.assertNotIn("CUET score", self._notes("Engineering"))
+
+    def test_a_medical_student_is_told_about_neet_once(self):
+        notes = self._notes("Medical")
+        self.assertIn("NEET-UG rank", notes)
+        self.assertNotIn("No entrance-exam rank", notes)
+
+
+class TestNeetMarksRule(unittest.TestCase):
+    """NEET's 40% in PCB covers OBC as well; JoSAA's relaxed mark does not."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.recommender = Recommender(load_dataset(config.COLLEGES_DATA_PATH))
+
+    def _medical(self, category):
+        return self.recommender.recommend(request_for(
+            profile={"marks_12": 45, "exams": {"NEET_UG": {"rank": 5000}}, "category": category},
+            preferences={"streams": ["Medical"]})).results
+
+    def test_obc_students_get_the_relaxed_neet_mark(self):
+        self.assertTrue(self._medical("OBC"))
+        self.assertTrue(self._medical("SC"))
+        self.assertEqual(self._medical("GENERAL"), [])
+        self.assertEqual(self._medical("EWS"), [])
+
+
+class TestSimilarColleges(unittest.TestCase):
+    """The list is headed "Similar colleges", so the student's own college has no place in it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dataset = load_dataset(config.COLLEGES_DATA_PATH)
+        cls.recommender = Recommender(cls.dataset)
+
+    def test_one_entry_per_other_college_in_the_same_stream(self):
+        for program in self.dataset.programs:
+            found = self.recommender.similar(program["program_id"], k=6)
+            colleges = [n["college_id"] for n in found]
+            self.assertNotIn(program["college_id"], colleges)
+            self.assertEqual(len(colleges), len(set(colleges)))
+            for n in found:
+                other = self.dataset.by_college_id[n["college_id"]]
+                self.assertEqual(other["stream"], program["college"]["stream"])
+
+    def test_the_same_course_is_preferred(self):
+        found = self.recommender.similar("nit-trichy--cse", k=6)
+        self.assertEqual({n["branch_code"] for n in found}, {"CSE"})
+
+
+class TestEmptyResultAdvice(unittest.TestCase):
+    """With nothing to show, the advice has to be something that would help."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.recommender = Recommender(load_dataset(config.COLLEGES_DATA_PATH))
+
+    def _notes(self, **preferences):
+        response = self.recommender.recommend(request_for(
+            profile={"marks_12": 90}, preferences={"streams": ["Medical"], **preferences}))
+        self.assertEqual(response.results, [])
+        return " ".join(response.meta.notes)
+
+    def test_no_filter_advice_when_only_the_rank_is_missing(self):
+        notes = self._notes(max_annual_fee_inr=50000)
+        self.assertIn("Add your NEET-UG rank", notes)
+        self.assertNotIn("filters", notes)
+
+    def test_only_the_filter_that_removed_courses_is_named(self):
+        notes = self._notes(college_types=["Private"])
+        self.assertIn("more types of institute", notes)
+        self.assertNotIn("longer distance", notes)
+
+
+class TestStateCetRank(unittest.TestCase):
+    """Every state runs its own CET, so the rank only opens seats at home."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.recommender = Recommender(load_dataset(config.COLLEGES_DATA_PATH))
+
+    def _state_cet_results(self, exams, state="Maharashtra"):
+        results = self.recommender.recommend(request_for(
+            profile={"marks_12": 95, "domicile_state": state, "exams": exams},
+            preferences={"streams": ["Engineering"], "branches": ["CSE"]}, k=100)).results
+        return {r.college_id: r for r in results
+                if r.college_id in {"coep-pune", "vjti-mumbai", "rvce-bengaluru", "pes-bengaluru",
+                                    "psg-coimbatore", "dtu-delhi", "nsut-delhi"}}
+
+    def test_only_the_students_own_state_is_opened(self):
+        found = self._state_cet_results({"STATE_CET": {"rank": 100}})
+        self.assertEqual(set(found), {"coep-pune", "vjti-mumbai"})
+
+    def test_other_states_are_judged_on_jee_main(self):
+        found = self._state_cet_results({"STATE_CET": {"rank": 100}, "JEE_MAIN": {"rank": 2500}})
+        self.assertEqual(found["coep-pune"].your_rank, 100)
+        self.assertEqual(found["rvce-bengaluru"].your_rank, 2500)
+
+    def test_the_exam_named_is_the_one_the_student_sat(self):
+        response = self.recommender.recommend(request_for(
+            profile={"marks_12": 95, "domicile_state": "Karnataka",
+                     "exams": {"JEE_MAIN": {"rank": 2500}}},
+            preferences={"streams": ["Engineering"], "states": ["Karnataka"],
+                         "branches": ["CSE"]}, k=100))
+        self.assertIn("rvce-bengaluru", {r.college_id for r in response.results})
+        self.assertEqual(response.meta.exam_used, "JEE_MAIN")
+
+    def test_delhi_has_no_state_cet(self):
+        # JAC Delhi fills DTU and NSUT on the JEE Main common rank.
+        self.assertEqual(self._state_cet_results({"STATE_CET": {"rank": 100}}, state="Delhi"), {})
+        found = self._state_cet_results({"JEE_MAIN": {"rank": 900}}, state="Delhi")
+        self.assertEqual(found["dtu-delhi"].rank_source, "JEE_MAIN")
+
+
+class TestSelectivityAxis(unittest.TestCase):
+    def test_cuet_courses_are_not_read_as_open_admission(self):
+        dataset = load_dataset(config.COLLEGES_DATA_PATH)
+        cuet = [p for p in dataset.programs if p["admission"]["channel"] == "EXAM_SCORE"]
+        self.assertTrue(cuet)
+        for program in cuet:
+            self.assertLess(Recommender._selectivity_proxy(program),
+                            Recommender._LOG_RANK_WORST, program["program_id"])
 
 
 if __name__ == "__main__":

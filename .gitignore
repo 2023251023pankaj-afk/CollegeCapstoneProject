@@ -35,6 +35,7 @@ data/external/
 
 # Logs and OS noise
 *.log
+*.pid
 npm-debug.log*
 .DS_Store
 Thumbs.db

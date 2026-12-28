@@ -35,9 +35,11 @@ const listBookmarks = asyncHandler(async (req, res) => {
       type: college?.type,
       branch: program?.branch,
       branchCode: program?.branchCode,
+      branchShort: program?.branchShort,
       annualFeeInr: program?.annualFeeInr,
       medianPackageLpa: college?.placement?.medianPackageLpa,
       nirfRank: college?.accreditation?.nirfRank,
+      naacGrade: college?.accreditation?.naacGrade,
       distanceKm: km === null ? null : Number(km.toFixed(1)),
       // A bookmark whose programme has since left the dataset is still listed,
       // flagged, rather than silently vanishing from the student's shortlist.
@@ -55,20 +57,26 @@ const addBookmark = asyncHandler(async (req, res) => {
   const college = await College.findOne({ 'programs.programId': programId }).lean();
   if (!college) return res.status(404).json({ error: 'That programme does not exist' });
 
-  const existing = await Bookmark.findOne({ user: req.user._id, programId });
+  const mine = { user: req.user._id, programId };
+  const existing = await Bookmark.findOne(mine);
   if (existing) {
     return res.status(200).json({ bookmark: existing, created: false });
   }
 
-  const bookmark = await Bookmark.create({
-    user: req.user._id,
-    programId,
-    collegeId: college.collegeId,
-    note: cleanString(req.body?.note, { maxLength: 500 }),
-    savedMatchScore: toNumber(req.body?.matchScore, { min: 0, max: 100, field: 'matchScore' }),
-  });
-
-  return res.status(201).json({ bookmark, created: true });
+  try {
+    const bookmark = await Bookmark.create({
+      ...mine,
+      collegeId: college.collegeId,
+      note: cleanString(req.body?.note, { maxLength: 500 }),
+      savedMatchScore: toNumber(req.body?.matchScore, { min: 0, max: 100, field: 'matchScore' }),
+    });
+    return res.status(201).json({ bookmark, created: true });
+  } catch (error) {
+    // Two quick taps can both get past the check above. The unique index lets
+    // only one of them in, and for the other the course is saved all the same.
+    if (error.code !== 11000) throw error;
+    return res.status(200).json({ bookmark: await Bookmark.findOne(mine), created: false });
+  }
 });
 
 const removeBookmark = asyncHandler(async (req, res) => {

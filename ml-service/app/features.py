@@ -161,31 +161,62 @@ def resolve_quota(quota_scheme: str, college_state: str, domicile_state: Optiona
     return "OS"
 
 
+def _latest_bucket(table: Dict, year: Optional[str] = None, quota: Optional[str] = None) -> Dict:
+    """category -> figure for the newest year, and for this quota where a table has them."""
+    if not table:
+        return {}
+    bucket = table.get(year or max(table.keys())) or {}
+    if quota is not None:
+        bucket = bucket.get(quota) or next(iter(bucket.values()), None) or {}
+    return bucket
+
+
+def _applicable_category(bucket: Dict, category: str,
+                         own_category: Optional[str] = None) -> Optional[str]:
+    """
+    Whose figure applies: this category's, else GENERAL's.
+
+    `own_category` covers a PwD student on a course with no PwD list: an SC
+    student is then judged on the SC list, not on the much tighter GENERAL one.
+    """
+    for name in (category, own_category, "GENERAL"):
+        if name and bucket.get(name) is not None:
+            return name
+    return None
+
+
+def listed_category(table: Dict, category: str, quota: Optional[str] = None,
+                    own_category: Optional[str] = None) -> str:
+    """
+    The category whose list the lookups below read for this student.
+
+    Shown next to the cutoff on the card. Printing the student's own category
+    beside a number that came from the GENERAL list would misstate both.
+    """
+    return _applicable_category(_latest_bucket(table, quota=quota), category, own_category) or category
+
+
 def lookup_closing_rank(closing_ranks: Dict, quota: str, category: str,
-                        year: Optional[str] = None) -> Optional[int]:
+                        year: Optional[str] = None,
+                        own_category: Optional[str] = None) -> Optional[int]:
     """Closing rank for a quota/category, falling back sensibly if absent."""
-    if not closing_ranks:
-        return None
-    year = year or max(closing_ranks.keys())
-    by_quota = closing_ranks.get(year)
-    if not by_quota:
-        return None
-    bucket = by_quota.get(quota) or next(iter(by_quota.values()), None)
-    if not bucket:
-        return None
-    value = bucket.get(category)
-    if value is None:
-        value = bucket.get("GENERAL")
-    return int(value) if value is not None else None
+    bucket = _latest_bucket(closing_ranks, year, quota)
+    name = _applicable_category(bucket, category, own_category)
+    return int(bucket[name]) if name else None
 
 
-def pick_exam_rank(exams: Dict[str, Dict], program_exam: str) -> tuple:
+def pick_exam_rank(exams: Dict[str, Dict], program_exam: str,
+                   another_state: bool = False) -> tuple:
     """
     Return (rank, source_exam) for the exam a programme admits through,
     falling back to an accepted national exam where that is realistic.
+
+    Every state runs a CET of its own, so a state CET rank says nothing about a
+    college in another state: an MHT-CET rank does not open a seat in Karnataka.
+    `another_state` skips it there and goes on to the national exam.
     """
     entry = exams.get(program_exam)
-    if entry and entry.get("rank"):
+    if entry and entry.get("rank") and not (program_exam == "STATE_CET" and another_state):
         return int(entry["rank"]), program_exam
     for fallback in EXAM_FALLBACKS.get(program_exam, []):
         entry = exams.get(fallback)
@@ -195,7 +226,8 @@ def pick_exam_rank(exams: Dict[str, Dict], program_exam: str) -> tuple:
 
 
 def lookup_year_category(table: Dict, category: str,
-                         year: Optional[str] = None) -> Optional[float]:
+                         year: Optional[str] = None,
+                         own_category: Optional[str] = None) -> Optional[float]:
     """
     Latest-year value for a category, with a GENERAL fallback.
 
@@ -204,28 +236,23 @@ def lookup_year_category(table: Dict, category: str,
     merit score. Only `lookup_closing_rank` differs, because rank tables carry
     an extra quota level above the category.
     """
-    if not table:
-        return None
-    year = year or max(table.keys())
-    bucket = table.get(year)
-    if not bucket:
-        return None
-    value = bucket.get(category)
-    if value is None:
-        value = bucket.get("GENERAL")
-    return float(value) if value is not None else None
+    bucket = _latest_bucket(table, year)
+    name = _applicable_category(bucket, category, own_category)
+    return float(bucket[name]) if name else None
 
 
 def merit_cutoff_required(cutoff_percent_12: Dict, category: str,
-                          year: Optional[str] = None) -> Optional[float]:
+                          year: Optional[str] = None,
+                          own_category: Optional[str] = None) -> Optional[float]:
     """The class-12 percentage that closed a merit list for this category."""
-    return lookup_year_category(cutoff_percent_12, category, year)
+    return lookup_year_category(cutoff_percent_12, category, year, own_category)
 
 
 def score_cutoff_required(cutoff_score: Dict, category: str,
-                          year: Optional[str] = None) -> Optional[float]:
+                          year: Optional[str] = None,
+                          own_category: Optional[str] = None) -> Optional[float]:
     """The entrance-exam merit score that closed allocation for this category."""
-    return lookup_year_category(cutoff_score, category, year)
+    return lookup_year_category(cutoff_score, category, year, own_category)
 
 
 def pick_exam_score(exams: Dict[str, Dict], program_exam: Optional[str]) -> tuple:
@@ -244,10 +271,20 @@ def pick_exam_score(exams: Dict[str, Dict], program_exam: Optional[str]) -> tupl
     return None, None
 
 
-def min_marks_required(min_12_percent: Dict, category: str) -> Optional[float]:
+def min_marks_required(min_12_percent: Dict, category: str,
+                       exam: Optional[str] = None) -> Optional[float]:
+    """
+    The class 12 minimum for this student's category.
+
+    JoSAA relaxes its 75% rule for SC, ST and PwD only, so an OBC student is
+    held to the general mark there. NEET is wider: its 40% in PCB covers
+    OBC-NCL as well, so judging an OBC student against 50% would hide MBBS
+    seats they can apply for.
+    """
     if not min_12_percent:
         return None
-    key = "reserved" if category in RESERVED_CATEGORIES else "general"
+    relaxed = category in RESERVED_CATEGORIES or (exam == "NEET_UG" and category == "OBC")
+    key = "reserved" if relaxed else "general"
     value = min_12_percent.get(key)
     return float(value) if value else None
 

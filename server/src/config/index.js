@@ -1,16 +1,20 @@
 'use strict';
 
+const path = require('path');
+
 // dotenv is only needed for local .env files. Hosted platforms (Render,
 // Railway, Docker) inject real environment variables, so a missing dotenv must
 // not stop the server - or the unit tests - from booting.
+//
+// The file is named by its full path. dotenv otherwise looks in the folder the
+// command was run from, so `node server/src/index.js` from the repository root
+// found no .env and quietly started on the defaults, against another database.
 try {
   // eslint-disable-next-line global-require
-  require('dotenv').config();
+  require('dotenv').config({ path: path.resolve(__dirname, '..', '..', '.env') });
 } catch {
   /* running without dotenv installed */
 }
-
-const path = require('path');
 
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
 
@@ -32,13 +36,29 @@ function resolveFromRepo(value, fallback) {
   return path.isAbsolute(target) ? target : path.resolve(repoRoot, target.replace(/^\.\.\//, ''));
 }
 
+// Both of these are published in the repository, so anyone can sign a token
+// with them: the fallback below, and the line people copy from .env.example.
+const PUBLISHED_SECRETS = [
+  'development-only-insecure-secret',
+  'replace-this-with-a-long-random-secret',
+];
+
+const env = process.env.NODE_ENV || 'development';
+
 const config = {
-  env: process.env.NODE_ENV || 'development',
+  env,
   port: Number(process.env.PORT || 4000),
+
+  // How many reverse proxies stand in front of the API. The sign-in limiter
+  // counts attempts per client address, and Express takes that address from the
+  // X-Forwarded-For header for as many hops as this says. With no proxy there,
+  // the header comes from the client, and a script could send a new address with
+  // every guess. Hosted platforms put one proxy in front, hence the default.
+  trustProxy: Number(process.env.TRUST_PROXY ?? (env === 'production' ? 1 : 0)),
 
   mongoUri: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/findyourcollege',
 
-  jwtSecret: process.env.JWT_SECRET || 'development-only-insecure-secret',
+  jwtSecret: process.env.JWT_SECRET || PUBLISHED_SECRETS[0],
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
 
   mlServiceUrl: normalizeLocalhost(
@@ -52,7 +72,7 @@ const config = {
   corsOrigin: process.env.CORS_ORIGIN || '*',
 };
 
-if (config.env === 'production' && config.jwtSecret === 'development-only-insecure-secret') {
+if (config.env === 'production' && PUBLISHED_SECRETS.includes(config.jwtSecret)) {
   // Failing loudly beats silently signing tokens anyone can forge.
   throw new Error('JWT_SECRET must be set in production');
 }

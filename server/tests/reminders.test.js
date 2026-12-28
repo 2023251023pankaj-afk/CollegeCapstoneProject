@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { buildCalendar } = require('../src/controllers/reminderController');
+const { buildCalendar, loadEvents, todayInIndia } = require('../src/controllers/reminderController');
 
 const EVENTS = [
   { eventId: 'a', exam: 'JEE_MAIN', date: '2026-06-03', title: 'JoSAA opens' },
@@ -40,4 +40,27 @@ test('during the season there is no season note', () => {
 test('exam and upcoming filters still work', () => {
   assert.deepEqual(buildCalendar(EVENTS, { exam: 'NEET_UG', today: '2026-07-01' }).items.map((e) => e.eventId), ['c']);
   assert.deepEqual(buildCalendar(EVENTS, { upcomingOnly: true, today: '2026-08-01' }).items.map((e) => e.eventId), ['c']);
+});
+
+test('every event in the real file reaches the app with an id of its own', () => {
+  // The file says event_id and the app reads eventId. Unmapped, every event had
+  // the id undefined, so setting one reminder marked all of them as set.
+  const events = loadEvents();
+  assert.ok(events.length > 0);
+  assert.equal(new Set(events.map((e) => e.eventId)).size, events.length);
+  assert.ok(events.every((e) => typeof e.eventId === 'string' && e.eventId));
+});
+
+test('JoSAA dates are listed for JEE Advanced as well as JEE Main', () => {
+  const ids = (exam) => buildCalendar(loadEvents(), { exam }).items;
+  const josaa = loadEvents().filter((e) => e.authority === 'JoSAA').length;
+  assert.equal(ids('JEE_ADVANCED').length, josaa);
+  assert.ok(ids('JEE_ADVANCED').every((e) => e.authority === 'JoSAA'), 'CSAB has no IIT seats');
+  assert.ok(ids('JEE_MAIN').length > josaa, 'JEE Main has the CSAB round too');
+});
+
+test('today is the date in India, not in UTC', () => {
+  // 1 am on 4 June in India is still 3 June in UTC.
+  assert.equal(todayInIndia(new Date('2026-06-03T19:30:00Z')), '2026-06-04');
+  assert.equal(todayInIndia(new Date('2026-06-03T18:29:59Z')), '2026-06-03');
 });

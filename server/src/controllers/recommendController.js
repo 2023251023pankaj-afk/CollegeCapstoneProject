@@ -48,7 +48,7 @@ const getRecommendations = asyncHandler(async (req, res) => {
     k: toNumber(body.k, { min: 1, max: 50, field: 'k' }),
     includeReach: toBoolean(body.includeReach),
     maxPerCollege: toNumber(body.maxPerCollege, { min: 0, max: 20, field: 'maxPerCollege' }),
-    // Transient tweaks from the filter sheet, in ML wire format, never saved.
+    // Tweaks for this request only, never saved.
     preferences: body.preferences,
     weights: body.weights,
   };

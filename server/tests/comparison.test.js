@@ -189,3 +189,39 @@ test('the admission row says how a student gets in, not a raw exam code', () => 
   assert.equal(admissionRoute({}, { admission: { channel: 'MERIT_12' } }), 'Class 12 merit list');
   assert.equal(admissionRoute({}, { admission: { channel: 'DIRECT' } }), 'Class 12 minimum marks');
 });
+
+const splitRanks = { 2025: { HS: { GENERAL: 21000 }, OS: { GENERAL: 9000 } } };
+
+test('closing ranks come from the list the student falls under', () => {
+  const split = [entries[0], { ...entries[1], program: program({ programId: 'x', closingRanks: splitRanks }) }];
+  const generalFor = (domicile) =>
+    buildComparison(split, null, domicile).rows.find((r) => r.key === 'cutoff_GENERAL').values;
+
+  assert.deepEqual(generalFor('Maharashtra'), [9000, 21000], 'home state of the second college');
+  assert.deepEqual(generalFor(' maharashtra '), [9000, 21000]);
+  assert.deepEqual(generalFor('Kerala'), [9000, 9000]);
+  assert.deepEqual(generalFor(null), [9000, 9000], 'an unknown state counts as another state');
+});
+
+test('a closing rank row has no winner', () => {
+  // A lower closing rank only means the college is harder to get into.
+  const harder = [
+    entries[0],
+    { ...entries[1], program: program({ closingRanks: { 2025: { AI: { GENERAL: 300 } } } }) },
+  ];
+  const cutoff = buildComparison(harder).rows.find((r) => r.key === 'cutoff_GENERAL');
+  assert.equal(cutoff.label, 'Closing rank (General)');
+  assert.equal(cutoff.betterWhen, null);
+  assert.deepEqual(cutoff.bestIndexes, []);
+});
+
+test('the note says how to read the closing ranks, and is absent without any', () => {
+  assert.match(buildComparison(entries, null, 'Kerala').quotaNote, /student from Kerala/);
+  assert.doesNotMatch(buildComparison(entries).quotaNote, /different entrance exams/);
+
+  const mixed = [entries[0], { ...entries[1], college: college({ exam: 'NEET_UG' }) }];
+  assert.match(buildComparison(mixed).quotaNote, /different entrance exams/);
+
+  const merit = entries.map((e) => ({ ...e, program: program({ closingRanks: {} }) }));
+  assert.equal(buildComparison(merit).quotaNote, null);
+});

@@ -1,47 +1,59 @@
 /**
- * One place for colour, spacing and type. Every screen imports from here so the
- * app stays visually consistent - and so a change of accent colour is one edit,
- * not thirty.
+ * Theme: "Dose", dealt by Hallmark for this app (2026-12-14).
+ * Warm paper, green-black ink and one green that does every signal: the
+ * primary action, the current selection and "you can get in". Everything
+ * else is a neutral step, so the content (ranks, fees, the match score)
+ * carries the colour.
  *
- * The palette is deliberately single-accent: one indigo, used confidently for
- * anything interactive, against cool neutral greys. Status colours (safe /
- * match / reach) are the only other hues, so they read as information rather
- * than decoration.
+ * Each main screen has one deep green slip (components/Slip.js) holding the
+ * fact it is about. Marigold means "yours" and nothing else: the seats open to
+ * you, and where you stand against a cutoff.
+ *
+ * Key names are unchanged from the earlier indigo theme so every screen keeps
+ * working; only the values moved.
  */
-
 export const colors = {
-  primary: '#4338CA',
-  primaryDark: '#372DA8',
-  primaryDeep: '#1E1B4B',
-  primaryLight: '#EEEDFB',
-  primarySoft: '#E4E1FA',
-  primaryBorder: '#CFCBF4',
+  primary: '#007948', // the one green: primary action, selection, focus
+  primaryDark: '#005F3A',
+  primaryDeep: '#0C1C16',
+  primaryLight: '#E9F5EE', // selected surface
+  primarySoft: '#D4F0E0',
+  primaryBorder: '#9CCDB1',
 
-  background: '#F5F5F9',
-  surface: '#FFFFFF',
-  surfaceMuted: '#EFEFF6',
-  surfaceSunken: '#FAFAFD',
+  background: '#FAF7EF', // warm paper
+  surface: '#FEFDFA',
+  surfaceMuted: '#F1EEE5',
+  surfaceSunken: '#F6F3EB',
 
-  text: '#14162A',
-  textMuted: '#5A5E75',
-  textLight: '#8D91A6',
-  border: '#E5E5EF',
-  borderStrong: '#CFD0DD',
+  text: '#0C1C16', // green-black ink
+  textMuted: '#4F5F58',
+  textLight: '#5F6D66',
+  border: '#E2E0D6', // hairline
+  borderStrong: '#C9CEC3',
 
-  success: '#0E7A57',
-  successBg: '#E9F7F1',
-  warning: '#A2560F',
-  warningBg: '#FDF3E7',
-  danger: '#BE123C',
-  dangerBg: '#FFF1F2',
-  info: '#4338CA',
-  infoBg: '#EEEDFB',
+  success: '#00663D',
+  successBg: '#E9F5EE',
+  warning: '#7B5117',
+  warningBg: '#F8EBD6',
+  danger: '#A12F2F',
+  dangerBg: '#FCEBE8',
+  info: '#26342F', // notes are neutral, not tinted
+  infoBg: '#F1EEE5',
 
   // Direct / open admission: positive, but distinct from Safe.
-  open: '#1D6A8C',
-  openBg: '#E8F4F9',
+  open: '#255C75',
+  openBg: '#E3EFF5',
+
+  // The slip, and what sits on it.
+  deep: '#0B3B2B',
+  deepLine: 'rgba(247, 243, 230, 0.18)',
+  deepSeat: '#2A5E4A',
+  onDeep: '#F7F3E6',
+  onDeepMuted: '#B4CDBF',
+  marigold: '#F5B83D',
 
   white: '#FFFFFF',
+  scrim: 'rgba(12, 28, 22, 0.42)',
 };
 
 /**
@@ -54,12 +66,22 @@ export const colors = {
  */
 export const statusColors = {
   Safe: { fg: colors.success, bg: colors.successBg },
-  Match: { fg: colors.info, bg: colors.infoBg },
+  Match: { fg: colors.info, bg: '#E7E8DF' },
   Reach: { fg: colors.warning, bg: colors.warningBg },
   Open: { fg: colors.open, bg: colors.openBg },
   Unknown: { fg: colors.textMuted, bg: colors.surfaceMuted },
 };
 
+/** The same statuses, light enough to read on the slip. */
+export const statusOnDeep = {
+  Safe: { fg: '#8ADBAF', bg: 'rgba(138, 219, 175, 0.16)' },
+  Match: { fg: '#E4E6D8', bg: 'rgba(228, 230, 216, 0.14)' },
+  Reach: { fg: '#F2BE8A', bg: 'rgba(242, 190, 138, 0.16)' },
+  Open: { fg: '#A5D2E8', bg: 'rgba(165, 210, 232, 0.16)' },
+  Unknown: { fg: colors.onDeepMuted, bg: 'rgba(180, 205, 191, 0.14)' },
+};
+
+/** A 4px grid. */
 export const spacing = {
   xs: 4,
   sm: 8,
@@ -69,60 +91,63 @@ export const spacing = {
   xxl: 32,
 };
 
+/** Controls 10, cards 14, sheets 20; pills only on small tags. */
 export const radius = {
-  sm: 10,
-  md: 14,
-  lg: 18,
-  xl: 24,
+  sm: 8,
+  md: 10,
+  lg: 14,
+  xl: 20,
   pill: 999,
 };
 
 /**
- * Micro-labels are uppercase with wide tracking: it costs nothing and is the
- * single biggest difference between a form that looks built and one that looks
- * designed. Headings get slightly negative tracking so they read as tight.
+ * Three faces, loaded in App.js: Schibsted Grotesk for titles, Instrument Sans
+ * for everything you read and tap, DM Mono for figures (ranks, fees, dates) so
+ * numbers line up like a printed seat list. React Native picks a weight by
+ * family name, so each weight is its own family here.
  */
-export const typography = {
-  display: { fontSize: 30, fontWeight: '800', letterSpacing: -0.6, color: colors.text },
-  title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5, lineHeight: 32, color: colors.text },
-  heading: { fontSize: 17, fontWeight: '700', letterSpacing: -0.2, color: colors.text },
-  body: { fontSize: 15, fontWeight: '400', lineHeight: 22, color: colors.text },
-  bodyMuted: { fontSize: 15, fontWeight: '400', lineHeight: 22, color: colors.textMuted },
-  label: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: colors.textMuted,
-  },
-  caption: { fontSize: 12.5, fontWeight: '400', lineHeight: 18, color: colors.textMuted },
+export const fonts = {
+  regular: 'InstrumentSans_400Regular',
+  medium: 'InstrumentSans_500Medium',
+  semibold: 'InstrumentSans_600SemiBold',
+  display: 'SchibstedGrotesk_700Bold',
+  displayMedium: 'SchibstedGrotesk_600SemiBold',
+  mono: 'DMMono_400Regular',
+  monoMedium: 'DMMono_500Medium',
 };
 
+/**
+ * Labels are sentence case at normal tracking: hierarchy comes from size and
+ * colour, not from capitals. Only large titles are tightened.
+ */
+export const typography = {
+  display: { fontSize: 32, lineHeight: 36, fontFamily: fonts.display, letterSpacing: -0.6, color: colors.text },
+  title: { fontSize: 28, lineHeight: 32, fontFamily: fonts.display, letterSpacing: -0.5, color: colors.text },
+  heading: { fontSize: 18, lineHeight: 24, fontFamily: fonts.displayMedium, color: colors.text },
+  body: { fontSize: 16, lineHeight: 24, fontFamily: fonts.regular, color: colors.text },
+  bodyMuted: { fontSize: 16, lineHeight: 24, fontFamily: fonts.regular, color: colors.textMuted },
+  label: { fontSize: 13, lineHeight: 18, fontFamily: fonts.medium, color: colors.textMuted },
+  caption: { fontSize: 13, lineHeight: 18, fontFamily: fonts.regular, color: colors.textMuted },
+  figure: { fontFamily: fonts.mono, fontVariant: ['tabular-nums'], color: colors.text },
+};
+
+/** Neutral and small. Nothing is tinted with the accent. */
 export const shadow = {
-  /** Cards: barely there, just enough to lift white off the grey. */
   card: {
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.05,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
+    shadowColor: '#0C1C16',
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 1,
   },
-  /** Anything raised and interactive - a selected chip, the sheet. */
   raised: {
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.09,
-    shadowRadius: 18,
+    shadowColor: '#0C1C16',
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
-    elevation: 5,
-  },
-  /** Primary buttons, tinted with the accent rather than plain black. */
-  accent: {
-    shadowColor: '#4338CA',
-    shadowOpacity: 0.28,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 5 },
     elevation: 4,
   },
+  accent: {},
 };
 
 /** Indian digit grouping: 1,75,000 rather than 175,000. */
@@ -146,6 +171,17 @@ export function formatInr(value) {
   return `${negative ? '-' : ''}Rs ${formatted}`;
 }
 
+/**
+ * A number typed by the student, with or without Indian grouping ("1,50,000").
+ * Blank gives undefined, anything that is not a number gives null.
+ */
+export function parseNumber(text) {
+  const digits = String(text ?? '').replace(/[,\s]/g, '');
+  if (!digits) return undefined;
+  const parsed = Number(digits);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function formatLpa(value) {
   if (value === null || value === undefined) return '--';
   return `${Number(value).toFixed(1)} LPA`;
@@ -154,7 +190,16 @@ export function formatLpa(value) {
 export function formatKm(value) {
   if (value === null || value === undefined) return '--';
   const km = Number(value);
-  return km >= 100 ? `${Math.round(km)} km` : `${km.toFixed(1)} km`;
+  if (km < 1) return '< 1 km';
+  return km >= 100 ? `${formatRank(km)} km` : `${km.toFixed(1)} km`;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** 2026-09-07 as 7 Sep 2026, spelled out here rather than left to Intl (see formatRank). */
+export function formatDate(iso) {
+  const [year, month, day] = String(iso ?? '').split('-').map(Number);
+  return MONTHS[month - 1] && day ? `${day} ${MONTHS[month - 1]} ${year}` : iso || '--';
 }
 
 /**

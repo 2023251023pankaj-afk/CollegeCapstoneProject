@@ -192,6 +192,30 @@ class TestEligibilityHelpers(unittest.TestCase):
         ranks = {"2025": {"AI": {"GENERAL": 1000}}}
         self.assertEqual(F.lookup_closing_rank(ranks, "AI", "ST"), 1000)
 
+    def test_a_missing_pwd_list_uses_the_students_own_category(self):
+        table = {"2025": {"AI": {"GENERAL": 1000, "SC": 6000}}}
+        self.assertEqual(F.lookup_closing_rank(table, "AI", "PWD", own_category="SC"), 6000)
+        self.assertEqual(F.lookup_closing_rank(table, "AI", "PWD"), 1000)
+        marks = {"2025": {"GENERAL": 95, "SC": 87}}
+        self.assertEqual(F.merit_cutoff_required(marks, "PWD", own_category="SC"), 87)
+
+    def test_a_state_cet_rank_only_counts_in_the_students_own_state(self):
+        exams = {"STATE_CET": {"rank": 500}, "JEE_MAIN": {"rank": 9000}}
+        self.assertEqual(F.pick_exam_rank(exams, "STATE_CET"), (500, "STATE_CET"))
+        rank, source = F.pick_exam_rank(exams, "STATE_CET", another_state=True)
+        self.assertEqual(rank, 9000)
+        self.assertIn("JEE_MAIN", source)
+        self.assertEqual(F.pick_exam_rank({"STATE_CET": {"rank": 500}}, "STATE_CET",
+                                          another_state=True), (None, None))
+
+    def test_the_label_names_the_list_that_was_read(self):
+        ranks = {"2025": {"HS": {"GENERAL": 1000, "SC": 6000}, "OS": {"GENERAL": 900}}}
+        self.assertEqual(F.listed_category(ranks, "SC", "HS"), "SC")
+        self.assertEqual(F.listed_category(ranks, "SC", "OS"), "GENERAL")
+        self.assertEqual(F.listed_category(ranks, "PWD", "HS", own_category="SC"), "SC")
+        self.assertEqual(F.listed_category({"2025": {"GENERAL": 95}}, "OBC"), "GENERAL")
+        self.assertEqual(F.listed_category(None, "OBC"), "OBC", "nothing listed, nothing to correct")
+
     def test_lookup_falls_back_to_another_quota(self):
         ranks = {"2025": {"HS": {"GENERAL": 4000}}}
         self.assertEqual(F.lookup_closing_rank(ranks, "OS", "GENERAL"), 4000)
@@ -218,6 +242,12 @@ class TestEligibilityHelpers(unittest.TestCase):
         self.assertEqual(F.min_marks_required(rule, "SC"), 65)
         self.assertEqual(F.min_marks_required(rule, "PWD"), 65)
         self.assertIsNone(F.min_marks_required({}, "GENERAL"))
+
+    def test_neet_relaxes_the_mark_for_obc_but_josaa_does_not(self):
+        rule = {"general": 50, "reserved": 40}
+        self.assertEqual(F.min_marks_required(rule, "OBC", "NEET_UG"), 40)
+        self.assertEqual(F.min_marks_required(rule, "GENERAL", "NEET_UG"), 50)
+        self.assertEqual(F.min_marks_required(rule, "OBC", "JEE_MAIN"), 50)
 
 
 class TestFeatureRow(unittest.TestCase):

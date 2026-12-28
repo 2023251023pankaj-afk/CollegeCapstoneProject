@@ -44,6 +44,10 @@ export const CATEGORIES = [
   { value: 'ST', label: 'ST' },
 ];
 
+/** A category code from the data as the app writes it; OBC, SC and ST stay as they are. */
+const CATEGORY_NAMES = { GENERAL: 'General', PWD: 'PwD' };
+export const categoryName = (code) => CATEGORY_NAMES[code] || code;
+
 export const GENDERS = [
   { value: 'F', label: 'Female' },
   { value: 'M', label: 'Male' },
@@ -60,13 +64,14 @@ export const EXAMS = [
   { key: 'JEE_MAIN', label: 'JEE Main', field: 'rank', hint: 'Common Rank List (CRL), e.g. 12000' },
   { key: 'JEE_ADVANCED', label: 'JEE Advanced', field: 'rank', hint: 'For IITs only' },
   { key: 'NEET_UG', label: 'NEET UG', field: 'rank', hint: 'All India Rank, e.g. 9500' },
-  { key: 'STATE_CET', label: 'State CET', field: 'rank', hint: 'Your state entrance test' },
+  { key: 'STATE_CET', label: 'State CET', field: 'rank', hint: 'Your own state’s exam, e.g. MHT CET or KCET' },
   {
     key: 'CUET_UG',
     label: 'CUET UG',
     field: 'score',
     unit: 'marks',
-    hint: 'Your total CUET merit score, e.g. 720',
+    max: 1000, // the total the cutoffs are published out of
+    hint: 'Your best four papers, out of 1000, e.g. 720',
   },
 ];
 
@@ -78,7 +83,7 @@ export const EXAMS = [
  * ranks, and only the relevant fields are rendered.
  */
 export const STREAM_EXAMS = {
-  Engineering: ['JEE_MAIN', 'JEE_ADVANCED'],
+  Engineering: ['JEE_MAIN', 'JEE_ADVANCED', 'STATE_CET'],
   Medical: ['NEET_UG'],
   // The remaining streams admit on a class 12 merit list or directly, so there
   // is no rank to ask for. Asking anyway is the fastest way to convince a

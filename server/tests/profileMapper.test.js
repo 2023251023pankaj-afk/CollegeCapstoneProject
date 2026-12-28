@@ -141,3 +141,16 @@ test('mongoose subdocuments are unwrapped via toObject', () => {
   assert.equal(payload.profile.marks_10, 70);
   assert.equal(payload.profile.category, 'SC');
 });
+
+test('one-off overrides work in the camelCase the rest of the API uses', () => {
+  const payload = buildRecommendPayload(user, {
+    weights: { cutoffSafety: 0, distance: 5 },
+    preferences: { maxAnnualFeeInr: 90000, collegeTypes: ['Private'] },
+  });
+  assert.equal(payload.weights.cutoff_safety, 0);
+  assert.equal(payload.weights.distance, 5);
+  assert.equal(payload.preferences.max_annual_fee_inr, 90000);
+  assert.deepEqual(payload.preferences.college_types, ['Private']);
+  assert.ok(!('cutoffSafety' in payload.weights));
+  assert.ok(!('maxAnnualFeeInr' in payload.preferences));
+});

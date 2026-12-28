@@ -6,18 +6,16 @@ React Native (Expo) app. One codebase, runs on both Android and iOS.
 
 ```bash
 cd mobile
-npm install
-npx expo install --fix     # aligns every package with your installed Expo SDK
+npm install                # again after every pull that changes package.json
 npx expo start
 ```
 
 Then press `a` for an Android emulator, `i` for an iOS simulator, or scan the QR
 code with Expo Go on a phone.
 
-> **Run `npx expo install --fix` once after the first install.** The versions
-> pinned in `package.json` are a known-good starting point, and `--fix` rewrites
-> them to match whichever Expo SDK you actually have. Skipping it is the usual
-> cause of "the bundler starts but the app crashes on launch".
+> `package.json` and `package-lock.json` already match Expo SDK 54, so nothing
+> else is needed. If you move to another SDK, run `npx expo install --fix`
+> afterwards; it rewrites the versions to fit.
 
 ## Point it at your API
 
@@ -46,6 +44,18 @@ eas build -p android --profile preview     # produces an APK you can share
 eas build -p ios --profile preview         # needs an Apple developer account
 ```
 
+The first `eas build` asks to create `eas.json`; its `preview` profile is the one
+used here. An installed app differs from Expo Go in two ways:
+
+- **It needs an `https://` API address.** Android blocks plain `http://` in an
+  installed app, so `http://192.168.1.5:4000/api` works in Expo Go and fails in
+  the APK. Deploy the API and set `expo.extra.apiBaseUrl` before building.
+- **The Android map needs a Google Maps key.** Without one, opening a map would
+  crash the app, so the map is off in Android builds and the college page offers
+  "Open in a maps app" instead. To turn it on, add the key under
+  `expo.android.config.googleMaps.apiKey` in `app.json` and set
+  `expo.extra.androidMaps` to `true`. iOS and Expo Go need no key.
+
 ## What is in here
 
 ```
@@ -55,11 +65,14 @@ src/
   theme.js                 colours, spacing, type, Indian number formatting
   api/client.js            fetch wrapper: base URL, bearer token, timeouts
   api/endpoints.js         every server call in one place
-  store/useAuth.js         session + student profile (Zustand)
+  store/createStore.js     the small store both of these are built on
+  store/useAuth.js         session + student profile
   store/useShortlist.js    saved courses, shared across screens
+  notifications.js         schedules and cancels the counselling reminders
   data/cities.js           offline city -> coordinates table
   components/              Button/Card/Chip/Field, MatchScore, FactorBars,
-                           CollegeCard, PrioritySlider
+                           CollegeCard, PrioritySlider, Slip (the green panel),
+                           SeatMap (one dot per course checked, lit if open to you)
   navigation/index.js      auth stack -> onboarding stack -> tab app
   screens/
     WelcomeScreen, LoginScreen, SignupScreen
@@ -82,12 +95,20 @@ signed in, profile complete   ->  Tabs: For you | Explore | Shortlist | Profile
                                    plus College detail, Compare, Reminders
 ```
 
-Onboarding is a separate stack on purpose: the recommender needs a rank and a
-home location before it can say anything useful, so a half-finished profile
-cannot reach the results screen. Each step saves on its own, so a student can
-close the app and come back.
+Onboarding is a separate stack on purpose: the results depend on the marks,
+category, home and preferences it collects, so a half-finished profile cannot
+reach the results screen. An exam rank is optional; without one the student sees
+the courses that admit on class 12 marks. Each step saves on its own, so a
+student can close the app and come back.
 
 ## Things worth knowing
+
+**The look is settled.** A main screen has at most one deep green panel (`Slip`),
+and it holds the fact that screen is about. Marigold marks what belongs to the
+student, such as the seats open to them and their own rank, and nothing else.
+Status colours are green for Safe, ink for Match, amber for Reach and blue for
+Open. Everything else stays paper, ink and one green. Colours, sizes and spacing
+live in `theme.js`, so change them there rather than on a screen.
 
 **The sliders are the model.** The six priority sliders become the weight vector
 in the KNN distance calculation. Moving one re-ranks the results for real - the
@@ -101,9 +122,13 @@ and the card states the biggest trade-off in words.
 the app without a network shows the previous matches with a banner rather than
 an error screen.
 
-**Native modules are loaded defensively.** Maps, location and notifications are
-each required lazily so a build without one of them degrades (a coordinate line
-instead of a map) rather than crashing the whole app.
+**Native modules are loaded defensively.** Maps and notifications are required
+lazily, so a build without one of them degrades (a coordinate line instead of a
+map) rather than crashing the whole app. The home location is picked from the
+city list; the app never asks for the phone's location.
+
+**A session can end while the app is open.** When the API answers 401, the app
+signs out, clears what it stored and says why on the welcome screen.
 
 **Notifications are local, not push.** Counselling reminders are scheduled on
 the device - no Firebase project, no server, nothing to configure. Moving to

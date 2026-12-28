@@ -12,7 +12,7 @@ const { securityHeaders, rateLimit } = require('./middleware/security');
 function createApp() {
   const app = express();
 
-  app.set('trust proxy', 1);
+  app.set('trust proxy', config.trustProxy);
   app.disable('x-powered-by');
 
   app.use(

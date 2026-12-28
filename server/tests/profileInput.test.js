@@ -119,3 +119,30 @@ test('a non-object body is rejected', () => {
   assert.throws(() => parseProfileInput(null), ValidationError);
   assert.throws(() => parseProfileInput('nope'), ValidationError);
 });
+
+test('an optional field sent as null is kept as a clear, not dropped', () => {
+  const parsed = parseProfileInput({
+    profile: { marks10: null, marks12: null, gender: null, domicileState: null, familyIncomeLpa: null },
+    preferences: { maxAnnualFeeInr: null, maxDistanceKm: null },
+  });
+  assert.deepEqual(parsed.profile, {
+    marks10: null, marks12: null, gender: null, domicileState: null, familyIncomeLpa: null,
+  });
+  assert.deepEqual(parsed.preferences, { maxAnnualFeeInr: null, maxDistanceKm: null });
+});
+
+test('the category cannot be cleared, because every cutoff list is picked by it', () => {
+  assert.deepEqual(parseProfileInput({ profile: { category: null } }).profile, {});
+});
+
+test('a CUET score beyond the largest possible total is rejected', () => {
+  assert.equal(parseExams({ CUET_UG: { score: 720.5 } }).CUET_UG.score, 720.5);
+  assert.throws(() => parseExams({ CUET_UG: { score: 7205 } }), ValidationError);
+  assert.throws(() => parseExams({ CUET_UG: { score: -1 } }), ValidationError);
+  // JEE and NEET subtract marks for wrong answers, so theirs can go below zero.
+  assert.equal(parseExams({ JEE_MAIN: { score: -5 } }).JEE_MAIN.score, -5);
+});
+
+test('a budget typed with paise is stored in whole rupees', () => {
+  assert.equal(parseProfileInput({ preferences: { maxAnnualFeeInr: 150000.75 } }).preferences.maxAnnualFeeInr, 150001);
+});

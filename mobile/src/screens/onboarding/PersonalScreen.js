@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/Typography';
 
 import OnboardingHeader from '../../components/OnboardingHeader';
-import { Button, Chip, ChipRow, FormSection, Notice, Select } from '../../components/ui';
+import { Button, Chip, ChipRow, Footer, FormSection, Notice, Select } from '../../components/ui';
 import { CATEGORIES, GENDERS } from '../../config';
 import { STATES, citiesInState, findCity } from '../../data/cities';
 import { colors, spacing, typography } from '../../theme';
@@ -58,7 +59,7 @@ export default function PersonalScreen({ navigation, route }) {
         profile: {
           category,
           pwd,
-          ...(gender ? { gender } : {}),
+          gender, // null clears an earlier answer
           domicileState,
           home: { city: city.name, lat: city.lat, lon: city.lon },
         },
@@ -109,7 +110,7 @@ export default function PersonalScreen({ navigation, route }) {
             />
           </ChipRow>
 
-          <Notice tone="info" title="How this is used">
+          <Notice tone="info" title="How this is used" style={styles.afterChips}>
             Your category is only ever used to look up the closing rank for your own seat list -
             the same thing you would do by hand on the JoSAA or MCC site. It is never shown to
             anyone else.
@@ -148,7 +149,7 @@ export default function PersonalScreen({ navigation, route }) {
             placeholder={domicileState ? 'Choose your city' : 'Pick a state first'}
             hint={
               domicileState
-                ? 'Distances to every campus are measured from here'
+                ? 'Pick the nearest one listed. Distances to every campus are measured from here'
                 : 'The city list follows the state you choose'
             }
             value={cityName}
@@ -160,9 +161,9 @@ export default function PersonalScreen({ navigation, route }) {
         </FormSection>
       </ScrollView>
 
-      <View style={styles.footer}>
+      <Footer>
         <Button title={isEditing ? 'Save changes' : 'Continue'} onPress={handleNext} loading={busy} />
-      </View>
+      </Footer>
     </View>
   );
 }
@@ -172,11 +173,5 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, paddingTop: spacing.xl, paddingBottom: spacing.xxl },
   divider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.lg },
   note: { ...typography.caption, marginTop: spacing.md },
-  footer: {
-    padding: spacing.lg,
-    paddingBottom: spacing.xl,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface,
-  },
+  afterChips: { marginTop: spacing.lg },
 });

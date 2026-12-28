@@ -20,6 +20,7 @@ const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 
 const User = require('../src/models/User');
+const { applyProfileUpdate } = require('../src/controllers/profileController');
 
 /** A user as loaded from the database: populated, and not new or modified. */
 function savedUser() {
@@ -36,45 +37,71 @@ function savedUser() {
   return user;
 }
 
-/** The merge exactly as the controller performs it. */
-function applyMerge(user, parsed) {
-  const setAll = (prefix, patch) => {
-    for (const [key, value] of Object.entries(patch || {})) user.set(`${prefix}.${key}`, value);
-  };
-  const mergedSubdoc = (current, patch) => ({
-    ...(current?.toObject?.() ?? current ?? {}),
-    ...patch,
-  });
-
-  if (Object.keys(parsed.profile || {}).length) {
-    const { exams, home, ...rest } = parsed.profile;
-    setAll('profile', rest);
-    if (exams) user.set('profile.exams', mergedSubdoc(user.profile.exams, exams));
-    if (home) user.set('profile.home', mergedSubdoc(user.profile.home, home));
-  }
-  setAll('preferences', parsed.preferences);
-  setAll('weights', parsed.weights);
-}
-
 test('changing the home city marks the document dirty so it is written', () => {
   const user = savedUser();
-  applyMerge(user, { profile: { home: { city: 'Kolkata', lat: 22.5726, lon: 88.3639 } } });
+  applyProfileUpdate(user, { profile: { home: { city: 'Kolkata', lat: 22.5726, lon: 88.3639 } } });
 
   assert.equal(user.profile.home.city, 'Kolkata', 'value updated in memory');
   assert.ok(user.isModified('profile'), 'profile must be marked modified, or save() writes nothing');
   assert.ok(user.modifiedPaths().includes('profile.home'));
 });
 
-test('a partial home patch keeps the fields it did not mention', () => {
+test('coordinates sent on their own keep the city already saved', () => {
   const user = savedUser();
-  applyMerge(user, { profile: { home: { city: 'Kolkata' } } });
+  applyProfileUpdate(user, { profile: { home: { lat: 28.5, lon: 77.5 } } });
+  assert.equal(user.profile.home.city, 'Greater Noida');
+  assert.equal(user.profile.home.lat, 28.5);
+});
+
+test('a new city sent on its own drops the old coordinates', () => {
+  // Keeping them would measure every distance from the city the student left,
+  // under the name of the one they moved to.
+  const user = savedUser();
+  applyProfileUpdate(user, { profile: { home: { city: 'Kolkata' } } });
   assert.equal(user.profile.home.city, 'Kolkata');
-  assert.equal(user.profile.home.lat, 28.4744, 'unmentioned coordinates survive the merge');
+  assert.equal(user.profile.home.lat, undefined);
+  assert.equal(user.profile.home.lon, undefined);
+});
+
+test('repeating the same city changes nothing', () => {
+  const user = savedUser();
+  applyProfileUpdate(user, { profile: { home: { city: 'Greater Noida' } } });
+  assert.equal(user.profile.home.lat, 28.4744);
+});
+
+test('clearing an optional answer removes it and writes the change', () => {
+  const user = savedUser();
+  user.set('profile.marks12', 74);
+  user.set('profile.gender', 'F');
+  mongoose.Document.prototype.$__reset.call(user);
+
+  applyProfileUpdate(user, { profile: { marks12: null, gender: null } });
+
+  assert.equal(user.profile.marks12, undefined);
+  assert.equal(user.profile.gender, undefined);
+  assert.ok(user.modifiedPaths().includes('profile.marks12'));
+  assert.equal(user.validateSync(), undefined, 'the cleared document can still be saved');
+});
+
+test('"no limit" replaces a saved fee or distance limit', () => {
+  const user = savedUser();
+  user.set('preferences.maxAnnualFeeInr', 200000);
+  user.set('preferences.maxDistanceKm', 500);
+  mongoose.Document.prototype.$__reset.call(user);
+
+  applyProfileUpdate(user, { preferences: { maxAnnualFeeInr: null, maxDistanceKm: null } });
+
+  // null and not undefined: the app shows "No limit" for one, and its default
+  // answer to a question not asked yet for the other.
+  assert.equal(user.preferences.maxAnnualFeeInr, null);
+  assert.equal(user.preferences.maxDistanceKm, null);
+  assert.ok(user.modifiedPaths().includes('preferences.maxAnnualFeeInr'));
+  assert.equal(user.validateSync(), undefined);
 });
 
 test('changing preferences marks the document dirty', () => {
   const user = savedUser();
-  applyMerge(user, {
+  applyProfileUpdate(user, {
     preferences: { branches: ['CSE', 'IT', 'ME'], collegeTypes: ['Government', 'Private'] },
   });
 
@@ -86,14 +113,14 @@ test('changing preferences marks the document dirty', () => {
 
 test('changing a priority weight marks the document dirty', () => {
   const user = savedUser();
-  applyMerge(user, { weights: { distance: 5 } });
+  applyProfileUpdate(user, { weights: { distance: 5 } });
   assert.equal(user.weights.distance, 5);
   assert.ok(user.isModified('weights'));
 });
 
 test('changing scalar profile fields marks the document dirty', () => {
   const user = savedUser();
-  applyMerge(user, { profile: { category: 'OBC', marks12: 74, domicileState: 'West Bengal' } });
+  applyProfileUpdate(user, { profile: { category: 'OBC', marks12: 74, domicileState: 'West Bengal' } });
 
   assert.equal(user.profile.category, 'OBC');
   assert.equal(user.profile.domicileState, 'West Bengal');
@@ -106,7 +133,7 @@ test('adding one exam rank keeps the ranks already recorded', () => {
   user.set('profile.exams', { JEE_MAIN: { rank: 600 } });
   mongoose.Document.prototype.$__reset.call(user);
 
-  applyMerge(user, { profile: { exams: { NEET_UG: { rank: 9000 } } } });
+  applyProfileUpdate(user, { profile: { exams: { NEET_UG: { rank: 9000 } } } });
 
   assert.equal(user.profile.exams.JEE_MAIN.rank, 600, 'existing rank survives');
   assert.equal(user.profile.exams.NEET_UG.rank, 9000, 'new rank added');
@@ -130,25 +157,9 @@ test('an explicit null clears a rank instead of leaving the old one behind', () 
   user.set('profile.exams', { JEE_MAIN: { rank: 600 }, NEET_UG: { rank: 9000 } });
   mongoose.Document.prototype.$__reset.call(user);
 
-  applyMergeWithExamClears(user, { profile: { exams: { JEE_MAIN: null } } });
+  applyProfileUpdate(user, { profile: { exams: { JEE_MAIN: null } } });
 
   assert.equal(user.profile.exams.JEE_MAIN, undefined, 'cleared rank is gone');
   assert.equal(user.profile.exams.NEET_UG.rank, 9000, 'the other rank survives');
   assert.ok(user.isModified('profile'));
 });
-
-/** The controller's exam merge, including the deletion pass. */
-function applyMergeWithExamClears(user, parsed) {
-  const mergedSubdoc = (current, patch) => ({
-    ...(current?.toObject?.() ?? current ?? {}),
-    ...patch,
-  });
-  const { exams } = parsed.profile || {};
-  if (exams) {
-    const merged = mergedSubdoc(user.profile.exams, exams);
-    for (const [key, value] of Object.entries(merged)) {
-      if (value === null || value === undefined) delete merged[key];
-    }
-    user.set('profile.exams', merged);
-  }
-}

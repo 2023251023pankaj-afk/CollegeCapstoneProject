@@ -92,13 +92,27 @@ function mapWeights(weights) {
 }
 
 /**
+ * camelCase keys to the ML service's snake_case; keys already in it stay as they
+ * are. An override under a name the service does not know would be dropped
+ * without a word, and the results would look like the change had been applied.
+ */
+function toWireKeys(object) {
+  return Object.fromEntries(
+    Object.entries(object || {}).map(([key, value]) => [
+      key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`),
+      value,
+    ])
+  );
+}
+
+/**
  * Build the full /recommend payload for a user document.
  * `overrides` lets a single request tweak weights or preferences (the app's
  * filter sheet) without persisting the change to the student's saved profile.
  */
 function buildRecommendPayload(user, overrides = {}) {
-  const preferences = { ...mapPreferences(user.preferences), ...(overrides.preferences || {}) };
-  const weights = { ...mapWeights(user.weights), ...(overrides.weights || {}) };
+  const preferences = { ...mapPreferences(user.preferences), ...toWireKeys(overrides.preferences) };
+  const weights = { ...mapWeights(user.weights), ...toWireKeys(overrides.weights) };
 
   return definedOnly({
     profile: mapProfile(user.profile),

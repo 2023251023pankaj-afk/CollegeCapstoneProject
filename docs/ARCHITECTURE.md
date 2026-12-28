@@ -6,7 +6,7 @@
 ┌───────────────────────────────────────────────────────────────┐
 │  mobile/  React Native + Expo                                 │
 │  Android + iOS from one codebase                              │
-│  Zustand stores · React Navigation · AsyncStorage cache       │
+│  small stores · React Navigation · AsyncStorage cache         │
 └───────────────────────────┬───────────────────────────────────┘
                             │ HTTPS, JSON, Bearer JWT
                             ▼
@@ -37,7 +37,7 @@ It could have been a module inside the Express app. Splitting it buys:
 - **The right language for each job.** scikit-learn and NumPy for the maths,
   Node for the web API - rather than reimplementing weighted KNN in JavaScript.
 - **A testable core.** The ML service has no database connection and stores no
-  user data, so its 100 tests run in a fifth of a second with no fixtures.
+  user data, so its 220 tests run in about a second with no fixtures.
 - **Independent deployment.** The engine can be restarted, profiled or scaled
   without touching sessions or the database.
 - **A clean privacy boundary.** Personal data lives in one service. The
@@ -100,19 +100,21 @@ that asserts no `snake_case` key ever leaks into an API response.
 | ML HTTP layer | Flask test client | every endpoint, including validation failures |
 | Pure server logic | `node --test` | validation, mapping, comparison, dataset transform |
 | Route wiring | `node --test` | every route points at a controller function that exists, in the right order, with auth |
-| Mobile | static analysis | JSX parses, imports resolve, named exports exist, JSX components are in scope |
+| Mobile | Metro bundle | `npx expo export` resolves every import and compiles every file for Android and iOS; there are no automated UI tests |
 
-No Jest, no pytest required, no database needed for any test. `npm test` and
-`python3 -m unittest discover` work on a fresh clone.
+No Jest, no pytest required, no database needed for any test. Once the
+dependencies are installed, `npm test` and
+`python3 -m unittest discover -s tests -t .` work on a fresh clone.
 
 ## Deployment sketch
 
 | Piece | Where | Notes |
 | --- | --- | --- |
 | MongoDB | Atlas free tier | set `MONGODB_URI` |
-| API | Render / Railway | `npm start`, set `JWT_SECRET` and `ML_SERVICE_URL` |
-| ML service | Render / Railway | `gunicorn 'app.main:app'` in production |
+| API | Render / Railway | `npm start`, set `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `ML_SERVICE_URL` and `TRUST_PROXY=1` |
+| ML service | Render / Railway | `pip install gunicorn`, then `gunicorn 'app.main:app'`. It has no login, so keep it on the private network |
 | App | Expo EAS Build | `eas build -p android` for a shareable APK |
 
-Set `expo.extra.apiBaseUrl` in `app.json` to the deployed API before building,
-or use the in-app Server settings screen for a local demo.
+Set `expo.extra.apiBaseUrl` in `app.json` to the deployed API's `https://`
+address before building; an installed Android app blocks plain `http://`. For a
+local demo, use Expo Go and the in-app Server settings screen.

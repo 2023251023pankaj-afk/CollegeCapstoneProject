@@ -1,14 +1,15 @@
-import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Typography';
 
 import FactorBars from '../components/FactorBars';
+import Slip from '../components/Slip';
 import { Badge, Button, Card, KeyValue, Notice, SectionHeader } from '../components/ui';
-import { CATEGORIES, EXAMS, FACTORS } from '../config';
+import { CATEGORIES, EXAMS, FACTORS, STREAM_EXAMS } from '../config';
 import { getBaseUrl } from '../api/client';
-import { system } from '../api/endpoints';
-import { colors, formatInr, formatRank, spacing, typography } from '../theme';
+import { colleges as collegesApi, system } from '../api/endpoints';
+import { colors, formatInr, formatRank, spacing, typography, fonts } from '../theme';
 import { useAuth } from '../store/useAuth';
-import { useShortlist } from '../store/useShortlist';
 
 /** One numbered step in the "how this works" explanation. */
 function Step({ number, title, body, last }) {
@@ -38,8 +39,24 @@ function MetaRow({ label, value, first }) {
 export default function ProfileScreen({ navigation }) {
   const user = useAuth((state) => state.user);
   const signOut = useAuth((state) => state.signOut);
-  const clearShortlist = useShortlist((state) => state.clear);
   const [health, setHealth] = useState(null);
+
+  // The profile stores course codes. The names a student knows them by come
+  // with the filters; until those load, or offline, the code is shown.
+  const [courseNames, setCourseNames] = useState({});
+  useEffect(() => {
+    let active = true;
+    collegesApi
+      .filters()
+      .then(({ branches = [] }) => {
+        if (!active) return;
+        setCourseNames(Object.fromEntries(branches.map(({ code, short }) => [code, short || code])));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const profile = user?.profile || {};
   const preferences = user?.preferences || {};
@@ -58,13 +75,7 @@ export default function ProfileScreen({ navigation }) {
   const streams = preferences.streams || [];
   const relevant = new Set(
     streams.length
-      ? streams.flatMap((stream) =>
-          stream === 'Engineering'
-            ? ['JEE_MAIN', 'JEE_ADVANCED', 'STATE_CET']
-            : stream === 'Medical'
-              ? ['NEET_UG']
-              : ['CUET_UG']
-        )
+      ? streams.flatMap((stream) => STREAM_EXAMS[stream] || [])
       : EXAMS.map(({ key }) => key)
   );
   const examRows = EXAMS.filter(
@@ -99,25 +110,22 @@ export default function ProfileScreen({ navigation }) {
       {
         text: 'Sign out',
         style: 'destructive',
-        onPress: async () => {
-          clearShortlist();
-          await signOut();
-        },
+        onPress: () => signOut(),
       },
     ]);
   }
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.header}>
+      <Slip style={styles.header}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{initials}</Text>
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.name}>{user?.name}</Text>
-          <Text style={styles.email}>{user?.email}</Text>
+          <Text style={styles.email} numberOfLines={1}>{user?.email}</Text>
         </View>
-      </View>
+      </Slip>
 
       <SectionHeader
         title="Marks and ranks"
@@ -181,7 +189,7 @@ export default function ProfileScreen({ navigation }) {
         {preferences.branches?.length ? (
           <View style={styles.chipRow}>
             {preferences.branches.map((code) => (
-              <Badge key={code} label={code} fg={colors.primary} bg={colors.primaryLight} style={styles.chip} />
+              <Badge key={code} label={courseNames[code] || code} fg={colors.primary} bg={colors.primaryLight} style={styles.chip} />
             ))}
           </View>
         ) : null}
@@ -239,7 +247,7 @@ export default function ProfileScreen({ navigation }) {
         <MetaRow label="Guide" value="Dr. Javed Ahmad" />
         <MetaRow label="Co-guide" value="Durgesh Kumar" />
       </Card>
-      <Notice tone="info" title="Check before you fill choices">
+      <Notice tone="info" title="Check before you fill choices" style={styles.afterCard}>
         Institution names and locations are real. Cutoffs and placement figures are
         placeholders, and fees and campus ratings for many colleges come from student reviews -
         confirm everything on JoSAA, CSAB, MCC or your state counselling site.
@@ -274,20 +282,20 @@ export default function ProfileScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.lg, paddingBottom: spacing.xxl },
-  header: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.xs, marginTop: spacing.sm },
+  content: { padding: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.xxl },
+  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 0 },
   avatar: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: colors.primary,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.marigold,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 13,
+    marginRight: 16,
   },
-  avatarText: { fontSize: 19, fontWeight: '800', color: colors.white, letterSpacing: -0.3 },
-  name: { fontSize: 19, fontWeight: '800', letterSpacing: -0.5, color: colors.text },
-  email: { fontSize: 12.5, color: colors.textMuted, marginTop: 2 },
+  avatarText: { fontSize: 18, fontFamily: fonts.display, color: colors.deep },
+  name: { fontSize: 20, lineHeight: 26, fontFamily: fonts.displayMedium, color: colors.onDeep },
+  email: { fontSize: 13, lineHeight: 18, color: colors.onDeepMuted },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   rankRow: {
     flexDirection: 'row',
@@ -297,13 +305,14 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
   },
   rankLabel: { ...typography.body },
-  rankValue: { ...typography.body, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  rankValue: { ...typography.body, fontFamily: fonts.semibold, fontVariant: ['tabular-nums'] },
   rankMissing: { ...typography.body, color: colors.textLight },
   devToggle: { alignSelf: 'center', paddingVertical: spacing.sm, marginBottom: spacing.sm },
-  devToggleText: { fontSize: 12, fontWeight: '600', color: colors.textLight },
+  devToggleText: { fontSize: 12, fontFamily: fonts.semibold, color: colors.textLight },
   muted: { ...typography.caption, lineHeight: 18 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.sm },
   chip: { marginRight: spacing.xs, marginBottom: spacing.xs },
+  afterCard: { marginTop: spacing.md },
   checkButton: { alignSelf: 'flex-start', paddingHorizontal: 0, marginVertical: spacing.xs },
 
   step: { flexDirection: 'row', paddingBottom: spacing.lg },
@@ -320,7 +329,7 @@ const styles = StyleSheet.create({
   },
   stepNumber: { ...typography.label, fontSize: 12, color: colors.primary },
   stepText: { flex: 1 },
-  stepTitle: { ...typography.body, fontWeight: '700', marginBottom: 3 },
+  stepTitle: { ...typography.body, fontFamily: fonts.semibold, marginBottom: 4 },
   stepBody: { ...typography.bodyMuted, lineHeight: 20 },
   methodNote: {
     ...typography.caption,
@@ -340,6 +349,6 @@ const styles = StyleSheet.create({
   },
   metaRowFirst: { borderTopWidth: 0, paddingTop: 0 },
   metaLabel: { ...typography.bodyMuted, marginRight: spacing.md },
-  metaValue: { ...typography.body, fontWeight: '600', flex: 1, textAlign: 'right' },
+  metaValue: { ...typography.body, fontFamily: fonts.semibold, flex: 1, textAlign: 'right' },
   signOut: { marginTop: spacing.xl },
 });

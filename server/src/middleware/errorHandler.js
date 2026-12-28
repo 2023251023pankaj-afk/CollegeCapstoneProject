@@ -9,12 +9,17 @@ function notFound(req, res) {
   res.status(404).json({ error: `No route for ${req.method} ${req.originalUrl}` });
 }
 
-// eslint-disable-next-line no-unused-vars -- Express identifies error handlers by arity
 function errorHandler(err, req, res, next) {
+  // Part of the answer has gone out already, so all that is left is to let
+  // Express close the connection. Writing a second answer would throw.
+  if (res.headersSent) return next(err);
+
   // Duplicate key: the only one worth a friendly message is the email index.
   if (err.code === 11000) {
-    const field = Object.keys(err.keyPattern || { field: 1 })[0];
-    return res.status(409).json({ error: `That ${field} is already registered` });
+    const isEmail = Object.keys(err.keyPattern || {}).includes('email');
+    return res.status(409).json({
+      error: isEmail ? 'That email is already registered' : 'That has already been saved',
+    });
   }
 
   if (err.name === 'ValidationError' && err.errors) {
@@ -36,7 +41,7 @@ function errorHandler(err, req, res, next) {
     console.error('[error]', err);
   }
 
-  res.status(status).json({
+  return res.status(status).json({
     error: status >= 500 && config.env === 'production' ? 'Internal server error' : err.message,
     ...(err.details ? { details: err.details } : {}),
   });

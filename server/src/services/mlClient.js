@@ -27,6 +27,7 @@ async function request(path, { method = 'GET', body, timeoutMs = config.mlTimeou
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   let response;
+  let text;
   try {
     response = await fetch(`${config.mlServiceUrl}${path}`, {
       method,
@@ -34,6 +35,9 @@ async function request(path, { method = 'GET', body, timeoutMs = config.mlTimeou
       body: body ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
+    // Read inside the timeout as well. A service that sends its headers and then
+    // stalls would otherwise hold this request open for good.
+    text = await response.text();
   } catch (error) {
     const aborted = error.name === 'AbortError';
     throw new MlServiceError(
@@ -47,7 +51,6 @@ async function request(path, { method = 'GET', body, timeoutMs = config.mlTimeou
     clearTimeout(timer);
   }
 
-  const text = await response.text();
   let payload = null;
   try {
     payload = text ? JSON.parse(text) : null;
@@ -58,7 +61,9 @@ async function request(path, { method = 'GET', body, timeoutMs = config.mlTimeou
   if (!response.ok) {
     throw new MlServiceError(
       payload?.error || `Recommendation service responded ${response.status}`,
-      response.status === 422 ? 422 : 502,
+      // An unknown course or an invalid request is the caller's to fix. Anything
+      // else means the service itself is in trouble.
+      [404, 422].includes(response.status) ? response.status : 502,
       payload?.details || null
     );
   }
@@ -81,6 +86,7 @@ function normaliseRecommendation(result) {
 
     branch: result.branch,
     branchCode: result.branch_code,
+    branchShort: result.branch_short,
     degree: result.degree,
     durationYears: result.duration_years,
 
@@ -174,6 +180,7 @@ async function similar(programId, k = 6) {
     shortName: n.short_name,
     branch: n.branch,
     branchCode: n.branch_code,
+    branchShort: n.branch_short,
     city: n.city,
     state: n.state,
     type: n.type,

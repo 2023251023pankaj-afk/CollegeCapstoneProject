@@ -1,18 +1,12 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/Typography';
 
 import OnboardingHeader from '../../components/OnboardingHeader';
-import { Button, Chip, ChipRow, Field, FormSection, Notice } from '../../components/ui';
+import { Button, Chip, ChipRow, Field, Footer, FormScreen, FormSection, Notice } from '../../components/ui';
 import { EXAMS, STREAM_ADMISSION_NOTE, STREAM_EXAMS, STREAMS } from '../../config';
-import { colors, spacing, typography } from '../../theme';
+import { parseNumber, spacing, typography } from '../../theme';
 import { useAuth } from '../../store/useAuth';
-
-const numberOrUndefined = (value) => {
-  const trimmed = String(value ?? '').trim();
-  if (!trimmed) return undefined;
-  const parsed = Number(trimmed);
-  return Number.isNaN(parsed) ? null : parsed;
-};
 
 const examMeta = (key) => EXAMS.find((exam) => exam.key === key);
 
@@ -48,19 +42,20 @@ export default function AcademicsScreen({ navigation, route }) {
     const exams = {};
     // Ranks for the other stream are cleared, so switching stream cannot leave
     // a stale rank behind that silently filters the results.
-    for (const { key, label, field } of EXAMS) {
+    for (const { key, label, field, max } of EXAMS) {
       if (!visibleExams.includes(key)) {
         exams[key] = null;
         continue;
       }
       const noun = field === 'score' ? 'score' : 'rank';
-      const value = numberOrUndefined(ranks[key]);
+      const value = parseNumber(ranks[key]);
       if (value === null) throw new Error(`${label} ${noun} must be a number.`);
       if (value === undefined) {
         exams[key] = null; // cleared by the student
       } else {
         if (value < 0) throw new Error(`${label} ${noun} cannot be negative.`);
         if (field === 'rank' && value < 1) throw new Error(`${label} rank must be 1 or more.`);
+        if (max && value > max) throw new Error(`${label} ${noun} is out of ${max}.`);
         exams[key] = { [field]: value };
       }
     }
@@ -70,15 +65,17 @@ export default function AcademicsScreen({ navigation, route }) {
       ['marks10', marks10, 'Class 10'],
       ['marks12', marks12, 'Class 12'],
     ]) {
-      const value = numberOrUndefined(raw);
+      const value = parseNumber(raw);
       if (value === null) throw new Error(`${label} marks must be a number.`);
-      if (value !== undefined) {
-        if (value < 0 || value > 100) throw new Error(`${label} marks must be between 0 and 100.`);
-        profile[field] = value;
-      }
+      if (value < 0 || value > 100) throw new Error(`${label} marks must be between 0 and 100.`);
+      profile[field] = value ?? null; // null clears marks saved earlier
     }
 
-    return { profile, preferences: { streams: stream ? [stream] : [] } };
+    const preferences = { streams: [stream] };
+    // Courses picked for the old stream are not offered in the new one, and
+    // keeping them would filter out every result.
+    if (stream !== existingStream) preferences.branches = [];
+    return { profile, preferences };
   }
 
   async function handleNext() {
@@ -111,10 +108,7 @@ export default function AcademicsScreen({ navigation, route }) {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <FormScreen>
       {!isEditing ? (
         <OnboardingHeader
           step={1}
@@ -222,24 +216,16 @@ export default function AcademicsScreen({ navigation, route }) {
         ) : null}
       </ScrollView>
 
-      <View style={styles.footer}>
+      <Footer>
         <Button title={isEditing ? 'Save changes' : 'Continue'} onPress={handleNext} loading={busy} />
-      </View>
-    </KeyboardAvoidingView>
+      </Footer>
+    </FormScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, paddingTop: spacing.xl, paddingBottom: spacing.xxl },
   row: { flexDirection: 'row', marginHorizontal: -spacing.sm },
   half: { flex: 1, marginHorizontal: spacing.sm },
   note: { ...typography.caption, marginTop: spacing.xs },
-  footer: {
-    padding: spacing.lg,
-    paddingBottom: spacing.xl,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface,
-  },
 });

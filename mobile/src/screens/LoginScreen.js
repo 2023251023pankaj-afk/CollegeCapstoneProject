@@ -1,24 +1,23 @@
 import React, { useState } from 'react';
 import {
   Image,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
+import { Text } from '../components/Typography';
 import { Ionicons } from '@expo/vector-icons';
 
-import { Button, Field, Notice } from '../components/ui';
+import { Button, Field, FormScreen, Notice, useBottomPadding } from '../components/ui';
 import { getBaseUrl, setBaseUrl } from '../api/client';
 import { system } from '../api/endpoints';
-import { colors, radius, spacing, typography } from '../theme';
+import { colors, radius, spacing, typography, fonts } from '../theme';
 import { useAuth } from '../store/useAuth';
 
 export default function LoginScreen({ navigation }) {
   const signIn = useAuth((state) => state.signIn);
+  const bottomPadding = useBottomPadding();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -59,20 +58,17 @@ export default function LoginScreen({ navigation }) {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <FormScreen>
+      <ScrollView contentContainerStyle={[styles.content, bottomPadding]} keyboardShouldPersistTaps="handled">
         <View style={styles.hero}>
           <Image
-            source={require('../../assets/mark-indigo.png')}
+            source={require('../../assets/mark-green.png')}
             style={styles.mark}
             resizeMode="contain"
             accessibilityLabel="FindYourCollege"
           />
-          <Text style={styles.title}>Welcome back</Text>
-          <Text style={styles.subtitle}>Sign in to pick up where you left off.</Text>
+          <Text style={styles.title}>Your shortlist and matches</Text>
+          <Text style={styles.subtitle}>Sign in with the email you registered</Text>
         </View>
 
         <View style={styles.card}>
@@ -110,7 +106,12 @@ export default function LoginScreen({ navigation }) {
           should ever need, so they stay collapsed behind a quiet link at the
           bottom rather than competing with the sign-in form.
         */}
-        <Pressable onPress={() => setShowServer((value) => !value)} style={styles.serverToggle}>
+        <Pressable
+          onPress={() => setShowServer((value) => !value)}
+          accessibilityRole="button"
+          accessibilityLabel={showServer ? 'Hide server settings' : 'Server settings'}
+          style={styles.serverToggle}
+        >
           <Ionicons
             name={showServer ? 'chevron-up' : 'settings-outline'}
             size={13}
@@ -143,17 +144,16 @@ export default function LoginScreen({ navigation }) {
           </View>
         ) : null}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </FormScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, paddingTop: spacing.xxl, paddingBottom: spacing.xxl },
 
   hero: { alignItems: 'center', marginBottom: spacing.xl },
   mark: { width: 60, height: 60, marginBottom: spacing.lg },
-  title: { ...typography.title },
+  title: { ...typography.title, textAlign: 'center' },
   subtitle: { ...typography.bodyMuted, marginTop: spacing.xs, textAlign: 'center' },
 
   card: {
@@ -171,7 +171,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.xl,
   },
   altText: { ...typography.bodyMuted, fontSize: 14 },
-  altLink: { fontSize: 14, fontWeight: '700', color: colors.primary, marginLeft: 6 },
+  altLink: { fontSize: 14, fontFamily: fonts.semibold, color: colors.primary, marginLeft: 8 },
 
   serverToggle: {
     flexDirection: 'row',
@@ -179,7 +179,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: spacing.xxl,
   },
-  serverToggleText: { ...typography.caption, color: colors.textLight, marginLeft: 5 },
+  serverToggleText: { ...typography.caption, color: colors.textLight, marginLeft: 4 },
   serverPanel: {
     marginTop: spacing.md,
     padding: spacing.lg,

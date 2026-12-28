@@ -25,7 +25,7 @@ if something is not working.
 npm test
 ```
 
-Runs 80 tests on Node's built-in test runner - no Jest, no extra install. They
+Runs 164 tests on Node's built-in test runner - no Jest, no extra install. They
 cover the pure logic that is easiest to get quietly wrong: distance maths,
 input validation, the camelCase/snake_case mapping between this API and the ML
 service, the comparison-table builder, the dataset transform, and a static
@@ -102,3 +102,9 @@ rather than a request that never returns.
 See `.env.example`. The ones that matter: `MONGODB_URI`, `JWT_SECRET` (the
 server refuses to start in production with the development default),
 `ML_SERVICE_URL`, and `DATASET_PATH` for the seeder.
+
+`TRUST_PROXY` is the number of reverse proxies in front of the API: `1` on
+Render, Railway or behind nginx, `0` when phones connect to it directly. The
+sign-in limiter counts attempts per address, so a wrong value either puts every
+user under one shared limit or lets an attacker invent a new address for each
+attempt. Left unset, it is `1` in production and `0` otherwise.

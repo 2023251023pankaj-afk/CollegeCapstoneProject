@@ -41,11 +41,21 @@ Nothing a student cannot actually take should ever be ranked. In order:
 3. **Hostel** - dropped if a hostel is required and the institute has none.
 4. **Distance** - dropped beyond the stated limit.
 5. **Class 12 marks** - the real rule: 75% (65% for SC/ST/PwD) for JoSAA
-   institutes, 50% in PCB (40% reserved) for NEET.
-6. **Rank vs closing rank** - the student's rank in the exam that course admits
-   through, compared against last year's closing rank *for their category and
-   their quota*, with a 10% margin so near-misses appear as "reach" rather than
-   silently disappearing.
+   institutes, 50% in PCB (40% for OBC/SC/ST/PwD) for NEET.
+6. **Admission** - judged the way that course actually admits:
+   - *on an exam rank*: the student's rank in that exam against last year's
+     closing rank *for their category and their quota*, with a 10% margin so
+     near-misses appear as "reach" rather than silently disappearing. A state
+     CET rank counts only in the student's own state, because each state runs
+     its own exam; elsewhere the JEE Main rank is used.
+   - *on a CUET score*: against last year's lowest score for their category.
+   - *on class 12 marks*: against the merit cutoff, or only the minimum mark
+     where admission is direct.
+   - *either route*: some private institutes take both; the better one is shown.
+
+The budget is not in this list on purpose. A course over budget is ranked lower
+and labelled (stage 3), because fees can be covered by a loan or a scholarship
+and a rank cannot.
 
 Quota is resolved from domicile: all-India institutes have one list; NITs and
 state institutes split home-state and other-state, which is why the same rank
@@ -54,9 +64,11 @@ can clear a college for one student and not another.
 Every rejection is counted and returned in `meta.filtered_out`, so the app can
 tell a student *why* their list is short instead of showing an empty screen.
 
-If the student has no rank at all, the cutoff stage is skipped entirely and the
-results are preference-only, with a note saying so. That is a real use case - a
-class 11 student exploring before any exam.
+A student with no rank is not shown courses that admit only on a rank: offering
+an IIT seat to someone who never sat the exam is worse than offering nothing.
+They still see every course that admits on class 12 marks or directly, and a
+note says what was left out and which rank or score would bring it back. That is
+a real use case - a commerce student, or one still waiting for a result.
 
 ### Stage 2: weighted KNN ranking
 
@@ -65,9 +77,9 @@ best for this student**:
 
 | Feature | Definition | Scale |
 | --- | --- | --- |
-| `cutoff_safety` | `(closing − rank) / closing`, clipped to `[−0.1, 1]`, shifted into `[0, 1]` | absolute |
+| `cutoff_safety` | `(closing − rank) / closing`, clipped to `[−0.1, 1]`, shifted into `[0, 1]`; for marks and scores, how far above the cutoff they are | absolute |
 | `distance` | `1 − km / limit` (or a 2000 km reference) | absolute |
-| `fees` | `0.7 · affordability + 0.3 · value`, where affordability is 1.0 free, 0.5 at budget, 0 at twice budget | mixed |
+| `fees` | `0.7 · affordability + 0.3 · value`, where affordability is 1.0 free, 0.5 at budget, 0 at twice budget; the yearly cost includes the hostel when one is needed | mixed |
 | `placement` | `0.35·placed% + 0.35·median + 0.20·average + 0.10·highest`, each against a reference ceiling | absolute |
 | `environment` | weighted mean of six 1-5 sub-ratings ÷ 5 | absolute |
 | `reputation` | `0.55·NIRF + 0.35·NAAC + 0.10·age` | absolute |
@@ -88,6 +100,11 @@ scikit-learn compute a *weighted* distance:
 ```
 d = sqrt( Σ (√wᵢ·xᵢ − √wᵢ·1)² ) = sqrt( Σ wᵢ·(1 − xᵢ)² )
 ```
+
+`n` is the number of surviving courses, so every one of them is scored and
+ranked; K is applied after stage 3, when the list is cut to length. Asking KNN
+for only K neighbours would let a course that stage 3 lifts be lost before it
+was ever considered.
 
 Since `Σwᵢ = 1` and each `(1 − xᵢ) ∈ [0,1]`, `d ∈ [0,1]`, so `100·(1−d)` is a
 genuine percentage. That is why the app can print "73% match" and mean it.
@@ -126,12 +143,24 @@ generation → ranking → re-ranking shape of a production recommender.
 For each result, with feature row `x` and weights `w`:
 
 - **Strengths**: the factors with the highest `wᵢ · xᵢ` and `xᵢ ≥ 0.55` - things
-  the student cares about *and* this college is good at.
-- **Trade-off**: the largest single contributor to the distance,
-  `argmax wᵢ·(1−xᵢ)²`, reported when it accounts for over 25% of `d²`.
+  the student cares about *and* this college is good at. A factor set to zero is
+  never given as a reason.
+- **Trade-off**: the largest contributor to the distance, `argmax wᵢ·(1−xᵢ)²`,
+  among the factors that are neither strengths nor already described, reported
+  when it accounts for at least 25% of `d²`. The same 0.55 line separates the two
+  lists, so a card cannot praise a factor and complain about it as well.
 
 That is where "Only 176 km from home" and "Placement record is modest" come
 from. Nothing is hand-written per college.
+
+### Similar colleges
+
+`similar()` is a second nearest-neighbour index, over five features that do not
+depend on the student: competitiveness, fees, placements, environment and
+reputation. Most of those describe the college rather than the course, so a
+plain query would return the other courses of the same college. It therefore
+returns one course per *other* college in the same stream, and prefers the same
+course where that college teaches it.
 
 ## Choosing K
 
@@ -141,17 +170,20 @@ quartile of the eligible pool on a placements/reputation/environment blend), and
 sweeps K. The relevance rules are deliberately independent of the KNN geometry -
 the model is never asked to agree with itself.
 
-Results on the seed dataset (208 students evaluated, seed 42):
+Results on the seed dataset (400 students generated with seed 42, 186 evaluated;
+the rest had fewer than 3 eligible courses or none a counsellor would
+shortlist). A student counts at a given K only if they have at least K eligible
+courses, so the group shrinks down the table:
 
-| K | precision@K | recall@K | F1@K | mean match score | intra-list diversity | unique colleges |
-| --- | --- | --- | --- | --- | --- | --- |
-| 3 | 0.564 | 0.522 | 0.542 | 67.7 | 0.374 | 0.814 |
-| 5 | 0.467 | 0.615 | 0.530 | 67.0 | 0.401 | 0.754 |
-| 7 | 0.414 | 0.678 | 0.514 | 65.7 | 0.426 | 0.732 |
-| **10** | **0.371** | **0.722** | **0.490** | **64.9** | **0.440** | **0.697** |
-| 15 | 0.341 | 0.765 | 0.472 | 63.7 | 0.454 | 0.672 |
-| 20 | 0.308 | 0.767 | 0.439 | 62.9 | 0.457 | 0.659 |
-| 25 | 0.294 | 0.810 | 0.432 | 62.1 | 0.470 | 0.626 |
+| K | students | precision@K | recall@K | F1@K | mean match score | intra-list diversity | unique colleges |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 3 | 186 | 0.498 | 0.506 | 0.502 | 66.6 | 0.364 | 0.781 |
+| 5 | 158 | 0.410 | 0.589 | 0.483 | 66.3 | 0.386 | 0.739 |
+| 7 | 145 | 0.366 | 0.684 | 0.477 | 65.2 | 0.414 | 0.726 |
+| **10** | **112** | **0.323** | **0.688** | **0.440** | **65.2** | **0.431** | **0.696** |
+| 15 | 90 | 0.278 | 0.745 | 0.405 | 63.0 | 0.461 | 0.663 |
+| 20 | 72 | 0.260 | 0.794 | 0.392 | 62.1 | 0.474 | 0.642 |
+| 25 | 56 | 0.250 | 0.811 | 0.382 | 62.4 | 0.470 | 0.583 |
 
 The shape is the classic trade-off: precision falls as K grows, recall and
 diversity rise.
@@ -164,15 +196,19 @@ ranking is - it is measuring the size of the ground truth, not the quality of
 the model. Shipping K = 3 would mean showing a student three colleges and
 calling it a recommendation.
 
-K = 10 keeps 72% recall against the counsellor shortlist, fits a scrollable
+K = 10 keeps 69% recall against the counsellor shortlist, fits a scrollable
 phone list, and leaves room for the diversity cap to show more than one campus.
 Re-run the sweep after importing real counselling data and re-tune.
 
 ## Honest limitations
 
-- **The seed data is synthetic.** Real institution names and places, invented
-  numbers. Every figure in the table above demonstrates the method, not
-  real-world accuracy.
+- **The cutoffs are synthetic.** Institution names and places are real, and so
+  are the campus ratings of 61 colleges and the fees of 235 courses. Closing
+  ranks, placement figures and rankings are generated, so every figure in the
+  table above demonstrates the method, not real-world accuracy.
+- **Reserved-category ranks need another question.** JoSAA publishes the
+  reserved lists as category ranks, while the app asks for the common rank. The
+  importer therefore takes only the OPEN list, which is strict for those students.
 - **Cutoffs predict the past.** Last year's closing rank is the best available
   proxy, but it is not a promise about this year's counselling.
 - **The evaluation has no human ground truth.** A rule-based counsellor proxy is
@@ -180,5 +216,6 @@ Re-run the sweep after importing real counselling data and re-tune.
   counsellors or students to rate the output.
 - **Sub-weights are chosen, not learned.** The safety and hostel adjustments are
   reasoned policy, and reasonable people could set them differently.
-- **Environment ratings would need real review data** to mean anything in
-  production; the schema is ready for it, the numbers are not.
+- **The campus ratings are opinions.** For 61 colleges they come from student
+  reviews collected by the author of a public dataset, not from an official
+  survey; for the other 38 they are generated.
