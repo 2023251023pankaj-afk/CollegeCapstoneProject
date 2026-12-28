@@ -13,7 +13,7 @@ weights), and explains every result.
 Research paper: *Personalized Multi-Criteria College Recommendation Using
 Weighted Nearest-Neighbor Ranking*.
 
-**Team:** Pankaj Kumar (development), Rishika (UI/UX), Pratyush Thakur (research).
+**Team:** [Pankaj Kumar](https://github.com/2023251023pankaj-afk) (development), Rishika (UI/UX), Pratyush Thakur (research).
 **Guide:** Dr. Javed Ahmad. **Co-guide:** Mr. Durgesh Kumar.
 
 One codebase runs on Android and iOS. A student enters their marks, exam rank,
